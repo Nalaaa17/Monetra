@@ -46,7 +46,7 @@ class HomeGoalPreviewSection extends ConsumerWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => context.push(AppRouter.goals),
+                  onPressed: () => context.go(AppRouter.goals),
                   child: const Text('Lihat Semua'),
                 ),
               ],
@@ -69,7 +69,7 @@ class HomeGoalPreviewSection extends ConsumerWidget {
         : (days == 0 ? 'Hari Ini!' : '$days hari lagi');
 
     return InkWell(
-      onTap: () => context.push(AppRouter.goals),
+      onTap: () => context.go(AppRouter.goals),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),

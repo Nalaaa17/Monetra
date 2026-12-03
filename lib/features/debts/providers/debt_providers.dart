@@ -1,15 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/debt_model.dart';
+import '../../../data/repositories/debt_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
+import '../../home/providers/home_providers.dart';
 
 final debtRefreshProvider = StateProvider<int>((ref) => 0);
 
 final debtTypeTabProvider = StateProvider<String>((ref) => 'debt'); // 'debt' or 'receivable'
 
 final debtsListProvider = FutureProvider.family<List<DebtModel>, String>((ref, type) async {
+  ref.watch(homeRefreshTriggerProvider);
   ref.watch(debtRefreshProvider);
   final repo = ref.watch(debtRepositoryProvider);
   return repo.getAllDebts(type: type);
+});
+
+final debtPendingAllocationsProvider =
+    FutureProvider<Map<int, List<DebtContributionDetail>>>((ref) async {
+  ref.watch(homeRefreshTriggerProvider);
+  ref.watch(debtRefreshProvider);
+  final repo = ref.watch(debtRepositoryProvider);
+  return repo.getPendingAllocationsMap();
 });
 
 class DebtOverallSummary {
@@ -27,6 +38,7 @@ class DebtOverallSummary {
 }
 
 final debtOverallSummaryProvider = FutureProvider<DebtOverallSummary>((ref) async {
+  ref.watch(homeRefreshTriggerProvider);
   ref.watch(debtRefreshProvider);
   final repo = ref.watch(debtRepositoryProvider);
   final all = await repo.getAllDebts();

@@ -168,18 +168,10 @@ class BackupService {
 
     for (final p in profiles) {
       final pKey = p['key'] as String;
-      if (pKey == currentActiveKey) {
-        final activeDb = await AppDatabase.instance;
-        profilesData[pKey] = await dumpProfileDb(activeDb);
-      } else {
-        await AppDatabase.switchProfile(pKey);
-        final db = await AppDatabase.instance;
-        profilesData[pKey] = await dumpProfileDb(db);
-      }
+      // Baca setiap profil lewat handle non-intrusif tanpa menutup/mengganti profil aktif UI
+      final db = await AppDatabase.getDatabaseForProfile(pKey);
+      profilesData[pKey] = await dumpProfileDb(db);
     }
-
-    // Kembalikan ke profil semula
-    await AppDatabase.switchProfile(currentActiveKey);
 
     final activeDump = profilesData[currentActiveKey] as Map<String, dynamic>? ?? {};
 

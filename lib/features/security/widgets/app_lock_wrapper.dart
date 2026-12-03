@@ -22,6 +22,7 @@ class _AppLockWrapperState extends ConsumerState<AppLockWrapper>
     with WidgetsBindingObserver {
   DateTime? _pausedAt;
   StreamSubscription<SharedReceiptPayload>? _shareSub;
+  bool _isShareFlowActive = false;
 
   @override
   void initState() {
@@ -47,47 +48,58 @@ class _AppLockWrapperState extends ConsumerState<AppLockWrapper>
   }
 
   Future<void> _handleIncomingShare(SharedReceiptPayload payload) async {
-    final isDone = await OnboardingService.isCompleted();
-    if (!isDone || !mounted) return;
+    _isShareFlowActive = true;
+    try {
+      final isDone = await OnboardingService.isCompleted();
+      if (!isDone || !mounted) return;
 
-    // Tunggu SplashScreen selesai menavigasi agar rute /add tidak tertimpa Home
-    for (int i = 0; i < 20; i++) {
+      // Tunggu SplashScreen selesai menavigasi agar rute /add tidak tertimpa Home
+      for (int i = 0; i < 20; i++) {
+        if (!mounted) return;
+        final currentPath =
+            AppRouter.router.routeInformationProvider.value.uri.path;
+        if (currentPath != AppRouter.splash) break;
+        await Future.delayed(const Duration(milliseconds: 80));
+      }
       if (!mounted) return;
+
+      String resolvedType = 'expense';
+      if (payload.hasText) {
+        final parsed = ReceiptOcrParser.parseReceiptText(payload.text!);
+        if (parsed.isIncomeSuggestion) {
+          resolvedType = 'income';
+        }
+      }
+
+      ref.read(pendingSharedReceiptProvider.notifier).state = payload;
+
       final currentPath =
           AppRouter.router.routeInformationProvider.value.uri.path;
-      if (currentPath != AppRouter.splash) break;
-      await Future.delayed(const Duration(milliseconds: 80));
-    }
-    if (!mounted) return;
-
-    String resolvedType = 'expense';
-    if (payload.hasText) {
-      final parsed = ReceiptOcrParser.parseReceiptText(payload.text!);
-      if (parsed.isIncomeSuggestion) {
-        resolvedType = 'income';
+      if (currentPath == AppRouter.addTransaction) {
+        // Sudah berada di halaman tambah transaksi: listener akan langsung menerapkan resi
+        return;
       }
-    }
 
-    ref.read(pendingSharedReceiptProvider.notifier).state = payload;
-
-    final currentPath =
-        AppRouter.router.routeInformationProvider.value.uri.path;
-    if (currentPath == AppRouter.addTransaction) {
-      // Sudah berada di halaman tambah transaksi: listener akan langsung menerapkan resi
-      return;
-    }
-
-    final isLocked = ref.read(isAppLockedProvider);
-    if (isLocked) {
-      await _handleQuickAction(
-        AppRouter.addTransaction,
-        extra: {'type': resolvedType},
-      );
-    } else {
-      await AppRouter.router.push(
-        AppRouter.addTransaction,
-        extra: {'type': resolvedType},
-      );
+      final isLocked = ref.read(isAppLockedProvider);
+      if (isLocked) {
+        await _handleQuickAction(
+          AppRouter.addTransaction,
+          extra: {'type': resolvedType},
+        );
+      } else {
+        try {
+          await AppRouter.router.push(
+            AppRouter.addTransaction,
+            extra: {'type': resolvedType},
+          );
+        } finally {
+          if (mounted) {
+            ref.read(isQuickAccessActiveProvider.notifier).state = false;
+          }
+        }
+      }
+    } finally {
+      _isShareFlowActive = false;
     }
   }
 
@@ -138,7 +150,11 @@ class _AppLockWrapperState extends ConsumerState<AppLockWrapper>
     final isLockOnResume = await BiometricService.isLockOnResumeEnabled();
 
     if (isBiometricEnabled && isLockOnResume && mounted) {
-      ref.read(isQuickAccessActiveProvider.notifier).state = false;
+      if (_isShareFlowActive) {
+        ref.read(isQuickAccessActiveProvider.notifier).state = true;
+      } else if (!ref.read(isQuickAccessActiveProvider)) {
+        ref.read(isQuickAccessActiveProvider.notifier).state = false;
+      }
       ref.read(isAppLockedProvider.notifier).state = true;
     }
   }

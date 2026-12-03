@@ -7,6 +7,7 @@ import 'package:monetra/data/models/account.dart';
 import 'package:monetra/data/models/debt_model.dart';
 import 'package:monetra/data/repositories/account_repository.dart';
 import 'package:monetra/data/repositories/debt_repository.dart';
+import 'package:monetra/data/repositories/transaction_repository.dart';
 import 'package:monetra/features/debts/providers/debt_providers.dart';
 import 'package:monetra/features/debts/screens/debt_screen.dart';
 import 'package:monetra/features/home/providers/home_providers.dart';
@@ -168,6 +169,181 @@ void main() {
         await tester.tap(find.byIcon(Icons.close_rounded));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+
+    test(
+      'allocateFundsForDebt locks funds without cutting physical balance until realizePaymentFromAllocation',
+      () async {
+        final accountRepo = AccountRepository();
+        final debtRepo = DebtRepository();
+        final txRepo = TransactionRepository();
+
+        final accId = await accountRepo.insertAccount(
+          Account(
+            name: 'SeaBank Utang',
+            type: 'bank',
+            category: 'harian',
+            colorHex: '0xFF00B0FF',
+            iconCodePoint: 1234,
+            initialBalance: 2000000,
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        final debtId = await debtRepo.insertDebt(
+          DebtModel(
+            title: 'Cicilan Laptop',
+            personName: 'Toko Elektronik',
+            type: 'debt',
+            totalAmount: 1000000,
+            paidAmount: 0,
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        final txCountBefore = (await txRepo.getRecentTransactionDetails(limit: 50))
+            .where((t) => t.accountId == accId)
+            .length;
+
+        // 1. Sisihkan Rp 600.000 ke utang (belum dibayar)
+        await debtRepo.allocateFundsForDebt(
+          debtId: debtId,
+          accountId: accId,
+          amount: 600000,
+          note: 'Sisihkan cicilan bulan ini',
+        );
+
+        // Saldo fisik tetap 2.000.000, saldo bebas terkunci jadi 1.400.000
+        final freeAfterAlloc = await accountRepo.calculateAccountBalance(accId);
+        final debtAlloc = await accountRepo.calculateDebtAllocatedForAccount(accId);
+        expect(debtAlloc, 600000);
+        expect(freeAfterAlloc, 1400000);
+        expect(freeAfterAlloc + debtAlloc, 2000000);
+
+        // Tidak ada transaksi pengeluaran di Riwayat sebelum tombol Bayarkan Utang ditekan
+        final txCountAfterAlloc =
+            (await txRepo.getRecentTransactionDetails(limit: 50))
+                .where((t) => t.accountId == accId)
+                .length;
+        expect(txCountAfterAlloc, txCountBefore);
+
+        final debtAfterAlloc =
+            (await debtRepo.getAllDebts()).firstWhere((d) => d.id == debtId);
+        expect(debtAfterAlloc.paidAmount, 0);
+
+        // 2. Tekan Bayarkan Utang sebesar Rp 250.000 (sebagian dari dana disisihkan)
+        final realizedPartial = await debtRepo.realizePaymentFromAllocation(
+          debtId: debtId,
+          amount: 250000,
+          note: 'Bayar tahap 1',
+        );
+        expect(realizedPartial, 250000);
+
+        final debtAllocAfterPartial =
+            await accountRepo.calculateDebtAllocatedForAccount(accId);
+        final freeAfterPartial =
+            await accountRepo.calculateAccountBalance(accId);
+        expect(debtAllocAfterPartial, 350000); // Sisa 350.000 masih terkunci
+        expect(freeAfterPartial, 1400000); // Saldo bebas tidak terpotong ganda
+        expect(freeAfterPartial + debtAllocAfterPartial, 1750000); // Fisik terpotong 250.000
+
+        final txsAfterPartial =
+            (await txRepo.getRecentTransactionDetails(limit: 50))
+                .where((t) => t.accountId == accId)
+                .toList();
+        expect(txsAfterPartial.length, txCountBefore + 1);
+        expect(txsAfterPartial.first.amount, 250000);
+        expect(txsAfterPartial.first.type, 'expense');
+
+        final debtAfterPartial =
+            (await debtRepo.getAllDebts()).firstWhere((d) => d.id == debtId);
+        expect(debtAfterPartial.paidAmount, 250000);
+        expect(debtAfterPartial.isSettled, isFalse);
+
+        // 3. Bayarkan sisa alokasi Rp 350.000
+        final realizedRest = await debtRepo.realizePaymentFromAllocation(
+          debtId: debtId,
+          amount: 350000,
+        );
+        expect(realizedRest, 350000);
+        expect(await accountRepo.calculateDebtAllocatedForAccount(accId), 0);
+        expect(await accountRepo.calculateAccountBalance(accId), 1400000);
+
+        final debtAfterRest =
+            (await debtRepo.getAllDebts()).firstWhere((d) => d.id == debtId);
+        expect(debtAfterRest.paidAmount, 600000);
+      },
+    );
+
+    testWidgets(
+      'DebtScreen displays locked fund banner and Bayarkan Utang action when pending allocations exist',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              debtsListProvider('debt').overrideWith(
+                (ref) async => [
+                  DebtModel(
+                    id: 7,
+                    title: 'Cicilan HP',
+                    personName: 'Kartu Kredit',
+                    type: 'debt',
+                    totalAmount: 1000000,
+                    paidAmount: 0,
+                    createdAt: DateTime.now(),
+                  ),
+                ],
+              ),
+              debtPendingAllocationsProvider.overrideWith(
+                (ref) async => {
+                  7: [
+                    DebtContributionDetail(
+                      id: 1,
+                      debtId: 7,
+                      sourceAccountId: 1,
+                      amount: 400000,
+                      date: DateTime(2026, 12, 3),
+                      isRealized: false,
+                      accountName: 'Mandiri',
+                      accountColorHex: '0xFFF59E0B',
+                      accountIconCodePoint: 1234,
+                    ),
+                  ],
+                },
+              ),
+              accountsWithBalanceProvider.overrideWith((ref) async => []),
+              debtOverallSummaryProvider.overrideWith(
+                (ref) async => const DebtOverallSummary(
+                  totalDebtRemaining: 1000000,
+                  totalReceivableRemaining: 0,
+                  activeDebtCount: 1,
+                  activeReceivableCount: 0,
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: ThemeData(fontFamily: 'sans-serif'),
+              home: const DebtScreen(),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.textContaining('Dana Terkunci:'), findsOneWidget);
+        expect(find.text('Bayarkan Utang'), findsOneWidget);
+        expect(find.text('+ Sisihkan'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Bayarkan Utang'));
+        await tester.pump();
+        await tester.tap(find.text('Bayarkan Utang'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('Sumber Dana Terkunci'), findsOneWidget);
+        expect(find.text('Bayarkan Utang & Masuk Riwayat'), findsOneWidget);
       },
     );
   });

@@ -138,9 +138,18 @@ class AppRouter {
   static const String vacations = '/vacations';
   static const String vacationDetail = '/vacations/detail';
 
+  static String? redirectUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'content' || scheme == 'file') {
+      return home;
+    }
+    return null;
+  }
+
   static final GoRouter router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: splash,
+    redirect: (context, state) => redirectUri(state.uri),
     routes: [
       GoRoute(
         path: splash,

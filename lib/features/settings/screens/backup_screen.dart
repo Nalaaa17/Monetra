@@ -8,6 +8,7 @@ import '../../../core/utils/app_snack_bar.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/services/backup_service.dart';
 import '../../home/providers/home_providers.dart';
+import '../../profile/providers/profile_provider.dart';
 import '../../../shared/widgets/app_dialog.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
@@ -508,6 +509,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (confirm == true) {
       final success = await BackupService.restoreFromFile(file);
       if (success) {
+        ref.read(profileRefreshTriggerProvider.notifier).state++;
         ref.read(homeRefreshTriggerProvider.notifier).state++;
         await _loadBackupInfo();
         if (mounted) {
@@ -589,6 +591,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
               final success = await BackupService.restoreFromJsonString(text);
               if (success) {
+                ref.read(profileRefreshTriggerProvider.notifier).state++;
                 ref.read(homeRefreshTriggerProvider.notifier).state++;
                 await _loadBackupInfo();
                 if (ctx.mounted) {

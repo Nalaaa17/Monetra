@@ -28,10 +28,13 @@ class AppDatabase {
   static Database? _metaDatabase;
   static Future<Database>? _metaInitFuture;
 
-  // State Database Profil Aktif
+  // State Database Profil Aktif & Profil Sekunder
   static Database? _database;
   static Future<Database>? _initFuture;
+  static Future<void>? _switchLock;
   static String? _activeProfileKey;
+  static final Map<String, Database> _secondaryDatabases = {};
+  static final Map<String, Future<Database>> _secondaryInitFutures = {};
 
   // Override untuk pengujian (unit/widget test)
   static String? testDbPath;
@@ -55,25 +58,45 @@ class AppDatabase {
       final db = await _metaInitFuture!;
       _metaDatabase = db;
       return db;
-    } catch (e) {
+    } finally {
       _metaInitFuture = null;
-      rethrow;
     }
+  }
+
+  static Future<Database> _openActiveProfileDatabase() async {
+    final activeKey = await getActiveProfileKey();
+    final pendingSecondary = _secondaryInitFutures[activeKey];
+    if (pendingSecondary != null) {
+      try {
+        await pendingSecondary;
+      } catch (_) {}
+    }
+    final secondary = _secondaryDatabases.remove(activeKey);
+    if (secondary != null && secondary.isOpen) {
+      _database = secondary;
+      return secondary;
+    }
+    final db = await _initProfileDatabase(activeKey);
+    _database = db;
+    return db;
   }
 
   /// Mendapatkan instance database profil yang sedang aktif.
   /// 10 file repository memanggil getter ini secara transparan.
   static Future<Database> get instance async {
+    while (_switchLock != null) {
+      try {
+        await _switchLock;
+      } catch (_) {}
+    }
     if (_database != null && _database!.isOpen) return _database!;
-    final activeKey = await getActiveProfileKey();
-    _initFuture ??= _initProfileDatabase(activeKey);
+    _initFuture ??= _openActiveProfileDatabase();
     try {
       final db = await _initFuture!;
       _database = db;
       return db;
-    } catch (e) {
+    } finally {
       _initFuture = null;
-      rethrow;
     }
   }
 
@@ -120,6 +143,11 @@ class AppDatabase {
     final db = await openDatabase(
       metaPath,
       version: 1,
+      onConfigure: (db) async {
+        try {
+          await db.execute('PRAGMA busy_timeout = 5000');
+        } catch (_) {}
+      },
       onCreate: (db, version) async {
         await _createMetaTables(db);
       },
@@ -251,6 +279,11 @@ class AppDatabase {
     final db = await openDatabase(
       dbPath,
       version: _dbVersion,
+      onConfigure: (db) async {
+        try {
+          await db.execute('PRAGMA busy_timeout = 5000');
+        } catch (_) {}
+      },
       onCreate: (db, version) async {
         await _onCreateProfileDb(db, version, profileKey);
       },
@@ -632,21 +665,54 @@ class AppDatabase {
 
   /// Berpindah profil aktif: menutup DB profil lama & membuka DB profil target
   static Future<void> switchProfile(String targetKey) async {
-    final currentKey = await getActiveProfileKey();
-    if (currentKey == targetKey && _database != null && _database!.isOpen) {
-      return;
+    while (_switchLock != null) {
+      try {
+        await _switchLock;
+      } catch (_) {}
     }
 
-    // 1. Tutup database profil aktif saat ini secara bersih
-    await closeProfileDb();
+    final future = () async {
+      final currentKey = await getActiveProfileKey();
+      if (currentKey == targetKey && _database != null && _database!.isOpen) {
+        return;
+      }
 
-    // 2. Simpan profil aktif baru ke monetra_meta.db
-    await setGlobalSetting('active_profile_key', targetKey);
-    _activeProfileKey = targetKey;
+      // 1. Tutup database profil aktif saat ini secara bersih
+      await closeProfileDb();
 
-    // 3. Buka database profil baru
-    _initFuture = _initProfileDatabase(targetKey);
-    _database = await _initFuture!;
+      // 2. Tutup handle sekunder milik targetKey jika sempat dibuka di background
+      final pendingSec = _secondaryInitFutures[targetKey];
+      if (pendingSec != null) {
+        try {
+          await pendingSec;
+        } catch (_) {}
+      }
+      final existingSec = _secondaryDatabases.remove(targetKey);
+      if (existingSec != null && existingSec.isOpen) {
+        await existingSec.close();
+      }
+
+      // 3. Simpan profil aktif baru ke monetra_meta.db
+      await setGlobalSetting('active_profile_key', targetKey);
+      _activeProfileKey = targetKey;
+
+      // 4. Buka database profil baru
+      _initFuture = _initProfileDatabase(targetKey);
+      try {
+        _database = await _initFuture!;
+      } finally {
+        _initFuture = null;
+      }
+    }();
+
+    _switchLock = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_switchLock, future)) {
+        _switchLock = null;
+      }
+    }
   }
 
   /// Menutup database profil yang sedang aktif tanpa menutup meta DB
@@ -668,6 +734,19 @@ class AppDatabase {
   /// Menutup seluruh koneksi database (profil aktif & meta DB)
   static Future<void> close() async {
     await closeProfileDb();
+    for (final pending in _secondaryInitFutures.values.toList()) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    _secondaryInitFutures.clear();
+    for (final db in _secondaryDatabases.values.toList()) {
+      try {
+        if (db.isOpen) await db.close();
+      } catch (_) {}
+    }
+    _secondaryDatabases.clear();
+
     if (_metaInitFuture != null) {
       try {
         _metaDatabase ??= await _metaInitFuture;
@@ -681,6 +760,7 @@ class AppDatabase {
       _metaDatabase = null;
     }
     _activeProfileKey = null;
+    _switchLock = null;
 
     if (_testSessionId != null) {
       try {
@@ -807,6 +887,11 @@ class AppDatabase {
 
     await metaDb.delete('profiles', where: 'key = ?', whereArgs: [key]);
 
+    final cachedSec = _secondaryDatabases.remove(key);
+    if (cachedSec != null && cachedSec.isOpen) {
+      await cachedSec.close();
+    }
+
     // Hapus file fisik database jika bukan in-memory test
     if (testDbPath != inMemoryDatabasePath) {
       try {
@@ -819,23 +904,48 @@ class AppDatabase {
     }
   }
 
-  /// Membuka atau mendapatkan database untuk profil tertentu secara aman
+  /// Membuka atau mendapatkan database untuk profil tertentu secara aman tanpa menutup UI aktif
   static Future<Database> getDatabaseForProfile(String profileKey) async {
-    final currentActive = await getActiveProfileKey();
-    if (currentActive == profileKey && _database != null && _database!.isOpen) {
-      return _database!;
+    while (_switchLock != null) {
+      try {
+        await _switchLock;
+      } catch (_) {}
     }
-    final fileName = getProfileDbFileName(profileKey);
-    final dbPath = await _resolveDbPath(fileName);
-    final db = await openDatabase(
-      dbPath,
-      version: _dbVersion,
-      onCreate: (db, version) async {
-        await _onCreateProfileDb(db, version, profileKey);
-      },
-    );
-    await _ensureProfileSchema(db);
-    return db;
+    final currentActive = await getActiveProfileKey();
+    if (currentActive == profileKey) {
+      return await instance;
+    }
+
+    final existing = _secondaryDatabases[profileKey];
+    if (existing != null && existing.isOpen) {
+      return existing;
+    }
+
+    _secondaryInitFutures[profileKey] ??= () async {
+      final fileName = getProfileDbFileName(profileKey);
+      final dbPath = await _resolveDbPath(fileName);
+      final db = await openDatabase(
+        dbPath,
+        version: _dbVersion,
+        onConfigure: (db) async {
+          try {
+            await db.execute('PRAGMA busy_timeout = 5000');
+          } catch (_) {}
+        },
+        onCreate: (db, version) async {
+          await _onCreateProfileDb(db, version, profileKey);
+        },
+      );
+      await _ensureProfileSchema(db);
+      _secondaryDatabases[profileKey] = db;
+      return db;
+    }();
+
+    try {
+      return await _secondaryInitFutures[profileKey]!;
+    } finally {
+      _secondaryInitFutures.remove(profileKey);
+    }
   }
 
   /// Mengambil daftar akun aktif untuk profil tertentu (tanpa harus switch UI)

@@ -132,13 +132,13 @@ class HomeScreen extends ConsumerWidget {
               } else if (val == 'calculator') {
                 context.push(AppRouter.calculator);
               } else if (val == 'goals') {
-                context.push(AppRouter.goals);
+                context.go(AppRouter.goals);
               } else if (val == 'reports') {
-                context.push(AppRouter.reports);
+                context.go(AppRouter.reports);
               } else if (val == 'history') {
                 ref.read(historyFilterProvider.notifier).state =
                     const HistoryFilter();
-                context.push(AppRouter.history);
+                context.go(AppRouter.history);
               } else if (val == 'accounts') {
                 context.push(AppRouter.manageAccounts);
               } else if (val == 'categories') {
@@ -282,7 +282,7 @@ class HomeScreen extends ConsumerWidget {
                   onPressed: () {
                     ref.read(historyFilterProvider.notifier).state =
                         const HistoryFilter();
-                    context.push(AppRouter.history);
+                    context.go(AppRouter.history);
                   },
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
@@ -374,7 +374,7 @@ class HomeScreen extends ConsumerWidget {
               onTap: () {
                 ref.read(historyFilterProvider.notifier).state =
                     HistoryFilter(accountId: item.id);
-                context.push(AppRouter.history);
+                context.go(AppRouter.history);
               },
               borderRadius: BorderRadius.circular(16),
               child: Container(

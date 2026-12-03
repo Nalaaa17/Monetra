@@ -340,7 +340,7 @@ class HeroSekilasCard extends ConsumerWidget {
                     amount: summary.allocatedInGoals,
                     icon: Icons.track_changes_rounded,
                     accentColor: const Color(0xFFF59E0B),
-                    onTap: () => context.push(AppRouter.goals),
+                    onTap: () => context.go(AppRouter.goals),
                     isHidden: isHidden,
                   ),
                 if (hasGoals && (hasDebts || hasVacations)) const SizedBox(width: 8),

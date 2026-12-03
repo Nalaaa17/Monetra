@@ -9,6 +9,8 @@ import '../../../core/utils/color_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/debt_model.dart';
+import '../../../data/repositories/account_repository.dart';
+import '../../../data/repositories/debt_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../home/providers/home_providers.dart';
@@ -35,6 +37,8 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
     }
     final summaryAsync = ref.watch(debtOverallSummaryProvider);
     final debtsAsync = ref.watch(debtsListProvider(_activeTab));
+    final pendingAllocsMap =
+        ref.watch(debtPendingAllocationsProvider).valueOrNull ?? const {};
 
     return Scaffold(
       backgroundColor: AppColors.surfaceOf(context),
@@ -80,7 +84,8 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
           ref.read(debtRefreshProvider.notifier).state++;
           final f1 = ref.refresh(debtOverallSummaryProvider.future);
           final f2 = ref.refresh(debtsListProvider(_activeTab).future);
-          await Future.wait([f1, f2]);
+          final f3 = ref.refresh(debtPendingAllocationsProvider.future);
+          await Future.wait([f1, f2, f3]);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -122,7 +127,16 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                     itemCount: list.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      return _buildDebtCard(context, list[index]);
+                      final item = list[index];
+                      final pendingAllocs = item.id != null
+                          ? (pendingAllocsMap[item.id!] ??
+                              const <DebtContributionDetail>[])
+                          : const <DebtContributionDetail>[];
+                      return _buildDebtCard(
+                        context,
+                        item,
+                        pendingAllocs: pendingAllocs,
+                      );
                     },
                   );
                 },
@@ -428,9 +442,14 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
   }
 
   // 4. Debt Card
-  Widget _buildDebtCard(BuildContext context, DebtModel item) {
+  Widget _buildDebtCard(
+    BuildContext context,
+    DebtModel item, {
+    List<DebtContributionDetail> pendingAllocs = const [],
+  }) {
     final isSettled = item.isSettled;
     final progress = item.progress;
+    final reservedTotal = pendingAllocs.fold<int>(0, (sum, e) => sum + e.amount);
     final dueDateStr = item.dueDate != null
         ? DateFormatter.formatShort(item.dueDate!)
         : null;
@@ -648,44 +667,189 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
             ),
           ),
 
+          // Banner Dana Disisihkan / Terkunci (belum dibayar & belum masuk Riwayat)
+          if (item.isDebt && reservedTotal > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: const Color(0xFF38BDF8).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 15,
+                        color: Color(0xFF0284C7),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Dana Terkunci: ${CurrencyFormatter.format(reservedTotal)}',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF0284C7),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0284C7).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Belum Dibayar',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF0284C7),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${pendingAllocs.map((a) => '${a.accountName} ${CurrencyFormatter.format(a.amount)}').join(' • ')}\nSaldo rekening tetap utuh & terkunci hingga Anda menekan "Bayarkan Utang".',
+                    style: AppTypography.bodySmall.copyWith(
+                      fontSize: 11,
+                      color: AppColors.textSecondaryOf(context),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           if (!isSettled) ...[
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                if (item.isDebt) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        side: BorderSide(
+                          color: const Color(0xFF0284C7).withValues(alpha: 0.45),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                    ),
-                    onPressed: () => _showRecordPaymentSheet(context, item),
-                    icon: const Icon(Icons.payment_rounded, size: 16, color: AppColors.primaryDark),
-                    label: Text(
-                      item.isDebt ? 'Bayar Cicilan' : 'Terima Pembayaran',
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.bold,
+                      onPressed: () => _showAllocateDebtSheet(
+                        context,
+                        item,
+                        reservedTotal: reservedTotal,
+                      ),
+                      icon: const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 15,
+                        color: Color(0xFF0284C7),
+                      ),
+                      label: Text(
+                        reservedTotal > 0 ? '+ Sisihkan' : 'Sisihkan',
+                        style: AppTypography.labelSmall.copyWith(
+                          color: const Color(0xFF0284C7),
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: (item.isDebt && reservedTotal > 0)
+                      ? ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.black,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _showRecordPaymentSheet(
+                            context,
+                            item,
+                            pendingAllocs: pendingAllocs,
+                          ),
+                          icon: const Icon(
+                            Icons.payment_rounded,
+                            size: 16,
+                            color: Colors.black,
+                          ),
+                          label: Text(
+                            'Bayarkan Utang',
+                            style: AppTypography.labelSmall.copyWith(
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      : OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            side: BorderSide(
+                              color: AppColors.primary.withValues(alpha: 0.5),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _showRecordPaymentSheet(
+                            context,
+                            item,
+                            pendingAllocs: pendingAllocs,
+                          ),
+                          icon: const Icon(
+                            Icons.payment_rounded,
+                            size: 16,
+                            color: AppColors.primaryDark,
+                          ),
+                          label: Text(
+                            item.isDebt ? 'Bayar Cicilan' : 'Terima Pembayaran',
+                            style: AppTypography.labelSmall.copyWith(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: 'Tandai Lunas Langsung',
                   style: IconButton.styleFrom(
                     backgroundColor: AppColors.tertiary.withValues(alpha: 0.12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
-                  icon: const Icon(Icons.check_rounded, color: AppColors.tertiary, size: 18),
+                  icon: const Icon(Icons.check_rounded,
+                      color: AppColors.tertiary, size: 18),
                   onPressed: () async {
                     if (item.id != null) {
                       if (item.remainingAmount > 0) {
-                        _showRecordPaymentSheet(context, item);
+                        _showRecordPaymentSheet(
+                          context,
+                          item,
+                          pendingAllocs: pendingAllocs,
+                        );
                       } else {
-                        await ref.read(debtRepositoryProvider).toggleSettle(item.id!, false);
+                        await ref
+                            .read(debtRepositoryProvider)
+                            .toggleSettle(item.id!, false);
                         ref.read(debtRefreshProvider.notifier).state++;
                         ref.read(homeRefreshTriggerProvider.notifier).state++;
                       }
@@ -771,8 +935,20 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
       text: existing != null ? existing.paidAmount.toString() : '0',
     );
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
+    final reserveCtrl = TextEditingController();
     String selectedType = existing?.type ?? defaultType;
     DateTime? selectedDueDate = existing?.dueDate;
+    bool reserveNow = false;
+    int? reserveAccountId;
+    final hasLockedOrPaidOnEdit = isEdit &&
+        existing.isDebt &&
+        (existing.paidAmount > 0 ||
+            (existing.id != null &&
+                (ref
+                        .read(debtPendingAllocationsProvider)
+                        .valueOrNull?[existing.id!]
+                        ?.isNotEmpty ??
+                    false)));
 
     showModalBottomSheet(
       context: context,
@@ -1049,10 +1225,15 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                               const SizedBox(height: 6),
                               TextField(
                                 controller: paidCtrl,
+                                readOnly: hasLockedOrPaidOnEdit,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
                                   hintText: '0',
                                   prefixText: 'Rp ',
+                                  suffixIcon: hasLockedOrPaidOnEdit
+                                      ? const Icon(Icons.lock_outline_rounded,
+                                          size: 16)
+                                      : null,
                                   filled: true,
                                   fillColor: AppColors.surfaceOf(context),
                                   border: OutlineInputBorder(
@@ -1078,6 +1259,103 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                         ),
                       ],
                     ),
+                    if (hasLockedOrPaidOnEdit) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Nominal "Sudah Dibayar" terkunci oleh pencatatan utang dan berubah otomatis saat menekan "Bayarkan Utang".',
+                        style: AppTypography.bodySmall.copyWith(
+                          fontSize: 11,
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                    ],
+                    if (!isEdit && selectedType == 'debt') ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF38BDF8).withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: const Color(0xFF38BDF8).withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.lock_outline_rounded,
+                                    size: 17, color: Color(0xFF0284C7)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Sisihkan Dana Cicilan Sekarang',
+                                    style: AppTypography.labelMedium.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimaryOf(context),
+                                    ),
+                                  ),
+                                ),
+                                Switch.adaptive(
+                                  value: reserveNow,
+                                  activeTrackColor: AppColors.primary,
+                                  onChanged: (v) =>
+                                      setModalState(() => reserveNow = v),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'Dana dikunci untuk utang ini tanpa memotong total saldo rekening & belum masuk Riwayat sampai Anda menekan "Bayarkan Utang".',
+                              style: AppTypography.bodySmall.copyWith(
+                                fontSize: 11,
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                            if (reserveNow) ...[
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: reserveCtrl,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: 'Nominal Disisihkan',
+                                  prefixText: 'Rp ',
+                                  filled: true,
+                                  fillColor: AppColors.surfaceOf(context),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Consumer(
+                                builder: (_, cRef, _) {
+                                  final accounts = cRef
+                                          .watch(accountsWithBalanceProvider)
+                                          .valueOrNull ??
+                                      [];
+                                  if (reserveAccountId == null &&
+                                      accounts.isNotEmpty) {
+                                    reserveAccountId = accounts.first.id;
+                                  }
+                                  return _DebtAccountSelectorChips(
+                                    accounts: accounts,
+                                    selectedAccountId: reserveAccountId,
+                                    onSelect: (id) => setModalState(
+                                        () => reserveAccountId = id),
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
 
                     // Tanggal Jatuh Tempo
@@ -1196,6 +1474,23 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
 
                           final total = CurrencyFormatter.parse(amountCtrl.text);
                           final paid = CurrencyFormatter.parse(paidCtrl.text);
+                          final reserveAmt = reserveNow
+                              ? CurrencyFormatter.parse(reserveCtrl.text)
+                              : 0;
+                          if (reserveNow && reserveAmt <= 0) {
+                            AppSnackBar.showWarning(
+                              context,
+                              'Masukkan nominal dana yang ingin disisihkan.',
+                            );
+                            return;
+                          }
+                          if (reserveNow && reserveAccountId == null) {
+                            AppSnackBar.showWarning(
+                              context,
+                              'Pilih rekening sumber dana terlebih dahulu.',
+                            );
+                            return;
+                          }
                           final isSettled = paid >= total && total > 0;
 
                           final model = DebtModel(
@@ -1215,7 +1510,18 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                           if (isEdit) {
                             await repo.updateDebt(model);
                           } else {
-                            await repo.insertDebt(model);
+                            final newId = await repo.insertDebt(model);
+                            if (selectedType == 'debt' &&
+                                reserveNow &&
+                                reserveAmt > 0 &&
+                                reserveAccountId != null) {
+                              await repo.allocateFundsForDebt(
+                                debtId: newId,
+                                accountId: reserveAccountId!,
+                                amount: reserveAmt,
+                                note: 'Sisihkan Cicilan: $title',
+                              );
+                            }
                           }
 
                           ref.read(debtRefreshProvider.notifier).state++;
@@ -1242,20 +1548,531 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
     );
   }
 
-  void _showRecordPaymentSheet(BuildContext context, DebtModel item) {
+  void _showAllocateDebtSheet(
+    BuildContext context,
+    DebtModel item, {
+    int reservedTotal = 0,
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (modalCtx) => _DebtPaymentSheet(debt: item),
+      builder: (modalCtx) =>
+          _DebtAllocateSheet(debt: item, reservedTotal: reservedTotal),
     );
+  }
+
+  void _showRecordPaymentSheet(
+    BuildContext context,
+    DebtModel item, {
+    List<DebtContributionDetail> pendingAllocs = const [],
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalCtx) => _DebtPaymentSheet(
+        debt: item,
+        pendingAllocs: pendingAllocs,
+      ),
+    );
+  }
+}
+
+class _DebtAccountSelectorChips extends StatelessWidget {
+  final List<AccountWithBalance> accounts;
+  final int? selectedAccountId;
+  final ValueChanged<int> onSelect;
+
+  const _DebtAccountSelectorChips({
+    required this.accounts,
+    required this.selectedAccountId,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (accounts.isEmpty) {
+      return const Text(
+        'Tidak ada akun tersedia.',
+        style: TextStyle(fontSize: 12),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: accounts.map((acc) {
+          final isSelected = selectedAccountId == acc.id;
+          final accColor = ColorHelper.parseHex(acc.colorHex);
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InkWell(
+              onTap: () => onSelect(acc.id),
+              borderRadius: BorderRadius.circular(12),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primary
+                          .withValues(alpha: isDark ? 0.22 : 0.16)
+                      : AppColors.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.primary
+                        : Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.4),
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    BankLogoHelper.buildAccountBadge(
+                      context: context,
+                      accountName: acc.name,
+                      accountColor: accColor,
+                      logoKey: acc.logoKey,
+                      iconCodePoint: acc.iconCodePoint,
+                      size: 24,
+                      iconSize: 13,
+                      borderRadius: 6,
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          acc.name,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            color: isSelected
+                                ? (isDark
+                                    ? AppColors.primary
+                                    : AppColors.primaryDark)
+                                : AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                        Text(
+                          CurrencyFormatter.format(acc.balance),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class _DebtAllocateSheet extends ConsumerStatefulWidget {
+  final DebtModel debt;
+  final int reservedTotal;
+
+  const _DebtAllocateSheet({
+    required this.debt,
+    required this.reservedTotal,
+  });
+
+  @override
+  ConsumerState<_DebtAllocateSheet> createState() => _DebtAllocateSheetState();
+}
+
+class _DebtAllocateSheetState extends ConsumerState<_DebtAllocateSheet> {
+  final _amountController = TextEditingController();
+  final _noteController = TextEditingController();
+  int? _selectedAccountId;
+  bool _isSubmitting = false;
+
+  int get _unreservedRemaining =>
+      (widget.debt.remainingAmount - widget.reservedTotal)
+          .clamp(0, widget.debt.remainingAmount);
+
+  int get _parsedAmount =>
+      int.tryParse(
+          _amountController.text.replaceAll('.', '').replaceAll(',', '')) ??
+      0;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialAmt = _unreservedRemaining > 0
+        ? _unreservedRemaining
+        : widget.debt.remainingAmount;
+    if (initialAmt > 0) {
+      _amountController.text = initialAmt.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accountsAsync = ref.watch(accountsWithBalanceProvider);
+    final accounts = accountsAsync.valueOrNull ?? [];
+    if (_selectedAccountId == null && accounts.isNotEmpty) {
+      _selectedAccountId = accounts.first.id;
+    }
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Material(
+      color: Theme.of(context).cardColor,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Sisihkan Dana Cicilan',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          widget.debt.title,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF38BDF8).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.lock_outline_rounded,
+                        size: 16, color: Color(0xFF0284C7)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Total saldo fisik rekening TIDAK terpotong & belum masuk Riwayat. Dana dikunci di Cicilan Utang sampai Anda menekan "Bayarkan Utang".',
+                        style: AppTypography.bodySmall.copyWith(
+                          fontSize: 11.5,
+                          color: isDark
+                              ? const Color(0xFF7DD3FC)
+                              : const Color(0xFF0369A1),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Nominal Disisihkan', style: AppTypography.labelSmall),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: '0',
+                  prefixText: 'Rp ',
+                  filled: true,
+                  fillColor: AppColors.surfaceOf(context),
+                  suffixIcon: _unreservedRemaining > 0
+                      ? TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _amountController.text =
+                                  _unreservedRemaining.toString();
+                            });
+                          },
+                          child: Text(
+                            'Penuhi Sisa',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? AppColors.primary
+                                  : AppColors.primaryDark,
+                            ),
+                          ),
+                        )
+                      : null,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color:
+                          Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color:
+                          Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Kunci dari Rekening / Dompet',
+                  style: AppTypography.labelSmall),
+              const SizedBox(height: 8),
+              accountsAsync.when(
+                data: (accs) {
+                  if (_selectedAccountId == null && accs.isNotEmpty) {
+                    _selectedAccountId = accs.first.id;
+                  }
+                  final selectedAcc = accs
+                      .where((a) => a.id == _selectedAccountId)
+                      .firstOrNull;
+                  final isExceeding = selectedAcc != null &&
+                      _parsedAmount > 0 &&
+                      _parsedAmount > selectedAcc.balance;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _DebtAccountSelectorChips(
+                        accounts: accs,
+                        selectedAccountId: _selectedAccountId,
+                        onSelect: (id) =>
+                            setState(() => _selectedAccountId = id),
+                      ),
+                      if (isExceeding) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded,
+                                size: 14, color: AppColors.danger),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Saldo siap pakai "${selectedAcc.name}" kurang (${CurrencyFormatter.format(selectedAcc.balance)})',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.danger,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  );
+                },
+                loading: () => const SizedBox(
+                  height: 28,
+                  child: Center(
+                    child: Text('Memuat akun...', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+                error: (e, _) => Text('Gagal memuat akun: $e'),
+              ),
+              const SizedBox(height: 14),
+              Text('Catatan (Opsional)', style: AppTypography.labelSmall),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _noteController,
+                decoration: InputDecoration(
+                  hintText: 'Contoh: Sisihkan cicilan bulan ini',
+                  filled: true,
+                  fillColor: AppColors.surfaceOf(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color:
+                          Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color:
+                          Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Icon(Icons.lock_outline_rounded, size: 18),
+                  label: const Text(
+                    'Sisihkan & Kunci Dana',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final amount = _parsedAmount;
+    if (amount <= 0) {
+      AppSnackBar.showWarning(
+        context,
+        'Masukkan nominal yang disisihkan lebih dari Rp 0.',
+      );
+      return;
+    }
+    if (_selectedAccountId == null || widget.debt.id == null) {
+      AppSnackBar.showWarning(
+        context,
+        'Pilih dompet / rekening terlebih dahulu.',
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final accounts = ref.read(accountsWithBalanceProvider).valueOrNull ?? [];
+      final chosenAcc =
+          accounts.where((a) => a.id == _selectedAccountId).firstOrNull;
+      if (chosenAcc != null && amount > chosenAcc.balance) {
+        final proceed = await AppDialog.confirm(
+          context,
+          type: AppDialogType.warning,
+          icon: Icons.account_balance_wallet_outlined,
+          title: 'Saldo Siap Pakai Kurang',
+          message:
+              'Nominal (${CurrencyFormatter.format(amount)}) melebihi saldo siap pakai di "${chosenAcc.name}" (${CurrencyFormatter.format(chosenAcc.balance)}). Tetap sisihkan?',
+          confirmLabel: 'Tetap Sisihkan',
+          cancelLabel: 'Batal',
+          isDestructive: false,
+        );
+        if (proceed != true) {
+          setState(() => _isSubmitting = false);
+          return;
+        }
+      }
+
+      await ref.read(debtRepositoryProvider).allocateFundsForDebt(
+            debtId: widget.debt.id!,
+            accountId: _selectedAccountId!,
+            amount: amount,
+            note: _noteController.text.trim().isEmpty
+                ? null
+                : _noteController.text.trim(),
+          );
+
+      ref.read(debtRefreshProvider.notifier).state++;
+      ref.read(homeRefreshTriggerProvider.notifier).state++;
+
+      if (mounted) {
+        AppSnackBar.showSuccess(
+          context,
+          '${CurrencyFormatter.format(amount)} dikunci di Cicilan Utang (saldo fisik tetap utuh).',
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackBar.showError(context, 'Gagal menyisihkan dana: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 }
 
 class _DebtPaymentSheet extends ConsumerStatefulWidget {
   final DebtModel debt;
+  final List<DebtContributionDetail> pendingAllocs;
 
-  const _DebtPaymentSheet({required this.debt});
+  const _DebtPaymentSheet({
+    required this.debt,
+    this.pendingAllocs = const [],
+  });
 
   @override
   ConsumerState<_DebtPaymentSheet> createState() => _DebtPaymentSheetState();
@@ -1265,12 +2082,24 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   int? _selectedAccountId;
+  bool _useAllocatedFunds = false;
   bool _isSubmitting = false;
+
+  int get _reservedTotal =>
+      widget.pendingAllocs.fold<int>(0, (sum, e) => sum + e.amount);
 
   @override
   void initState() {
     super.initState();
-    if (widget.debt.remainingAmount > 0) {
+    _useAllocatedFunds = widget.debt.isDebt && _reservedTotal > 0;
+    if (_useAllocatedFunds) {
+      final defaultAmt = _reservedTotal < widget.debt.remainingAmount
+          ? _reservedTotal
+          : widget.debt.remainingAmount;
+      if (defaultAmt > 0) {
+        _amountController.text = defaultAmt.toString();
+      }
+    } else if (widget.debt.remainingAmount > 0) {
       _amountController.text = widget.debt.remainingAmount.toString();
     }
   }
@@ -1297,6 +2126,7 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isDebt = widget.debt.isDebt;
+    final hasReserved = isDebt && _reservedTotal > 0;
 
     return Material(
       color: Theme.of(context).cardColor,
@@ -1377,9 +2207,104 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Input Nominal dengan tombol 'Lunasi' terintegrasi
+              if (hasReserved) ...[
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.dividerOf(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() {
+                              _useAllocatedFunds = true;
+                              final defaultAmt =
+                                  _reservedTotal < widget.debt.remainingAmount
+                                      ? _reservedTotal
+                                      : widget.debt.remainingAmount;
+                              _amountController.text = defaultAmt.toString();
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(9),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _useAllocatedFunds
+                                  ? AppColors.primary.withValues(alpha: 0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Dana Disisihkan (${CurrencyFormatter.format(_reservedTotal)})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: _useAllocatedFunds
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  color: _useAllocatedFunds
+                                      ? (isDark
+                                          ? AppColors.primary
+                                          : AppColors.primaryDark)
+                                      : AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() {
+                              _useAllocatedFunds = false;
+                              _amountController.text =
+                                  widget.debt.remainingAmount.toString();
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(9),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: !_useAllocatedFunds
+                                  ? AppColors.primary.withValues(alpha: 0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Bayar Langsung',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: !_useAllocatedFunds
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  color: !_useAllocatedFunds
+                                      ? (isDark
+                                          ? AppColors.primary
+                                          : AppColors.primaryDark)
+                                      : AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // Input Nominal dengan tombol 'Lunasi' / 'Pakai Semua'
               Text(
                 isDebt ? 'Nominal Dibayar' : 'Nominal Diterima',
                 style: AppTypography.labelSmall,
@@ -1400,12 +2325,16 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
                       ? TextButton(
                           onPressed: () {
                             setState(() {
-                              _amountController.text =
-                                  widget.debt.remainingAmount.toString();
+                              final targetAmt = _useAllocatedFunds
+                                  ? (_reservedTotal < widget.debt.remainingAmount
+                                      ? _reservedTotal
+                                      : widget.debt.remainingAmount)
+                                  : widget.debt.remainingAmount;
+                              _amountController.text = targetAmt.toString();
                             });
                           },
                           child: Text(
-                            'Lunasi',
+                            _useAllocatedFunds ? 'Pakai Semua' : 'Lunasi',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -1436,148 +2365,120 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
               ),
               const SizedBox(height: 14),
 
-              // Pilih Rekening / Dompet Sumber (Horizontal Card Selector)
-              Text(
-                isDebt ? 'Sumber Saldo' : 'Tujuan Saldo',
-                style: AppTypography.labelSmall,
-              ),
-              const SizedBox(height: 8),
-              accountsAsync.when(
-                data: (accounts) {
-                  if (accounts.isEmpty) {
-                    return const Text('Tidak ada akun tersedia.',
-                        style: TextStyle(fontSize: 12));
-                  }
-                  if (_selectedAccountId == null ||
-                      !accounts.any((a) => a.id == _selectedAccountId)) {
-                    _selectedAccountId = accounts.first.id;
-                  }
-
-                  final selectedAcc = accounts
-                      .where((a) => a.id == _selectedAccountId)
-                      .firstOrNull;
-                  final isExceeding = isDebt &&
-                      selectedAcc != null &&
-                      _parsedAmount > 0 &&
-                      _parsedAmount > selectedAcc.balance;
-
-                  return Column(
+              if (_useAllocatedFunds) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF38BDF8).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: accounts.map((acc) {
-                            final isSelected = _selectedAccountId == acc.id;
-                            final accColor = ColorHelper.parseHex(acc.colorHex);
-
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InkWell(
-                                onTap: () => setState(
-                                    () => _selectedAccountId = acc.id),
-                                borderRadius: BorderRadius.circular(12),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppColors.primary
-                                            .withValues(alpha: isDark ? 0.22 : 0.16)
-                                        : AppColors.surfaceOf(context),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : Theme.of(context)
-                                              .dividerColor
-                                              .withValues(alpha: 0.4),
-                                      width: isSelected ? 1.5 : 1,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      BankLogoHelper.buildAccountBadge(
-                                        context: context,
-                                        accountName: acc.name,
-                                        accountColor: accColor,
-                                        logoKey: acc.logoKey,
-                                        iconCodePoint: acc.iconCodePoint,
-                                        size: 24,
-                                        iconSize: 13,
-                                        borderRadius: 6,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            acc.name,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.bold
-                                                  : FontWeight.w500,
-                                              color: isSelected
-                                                  ? (isDark
-                                                      ? AppColors.primary
-                                                      : AppColors.primaryDark)
-                                                  : AppColors.textPrimaryOf(
-                                                      context),
-                                            ),
-                                          ),
-                                          Text(
-                                            CurrencyFormatter.format(
-                                                acc.balance),
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: AppColors.textSecondaryOf(
-                                                  context),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
+                      const Text(
+                        'Sumber Dana Terkunci',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0284C7),
                         ),
                       ),
-                      if (isExceeding) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.pendingAllocs
+                            .map((e) =>
+                                '• ${e.accountName}: ${CurrencyFormatter.format(e.amount)}')
+                            .join('\n'),
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      if (_parsedAmount > _reservedTotal) ...[
                         const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(Icons.warning_amber_rounded,
-                                size: 14, color: AppColors.danger),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Saldo "${selectedAcc.name}" kurang (${CurrencyFormatter.format(selectedAcc.balance)})',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.danger,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          'Nominal melebihi total dana yang disisihkan (${CurrencyFormatter.format(_reservedTotal)}).',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ],
-                  );
-                },
-                loading: () => const SizedBox(
-                  height: 28,
-                  child: Center(
-                    child:
-                        Text('Memuat akun...', style: TextStyle(fontSize: 12)),
                   ),
                 ),
-                error: (e, _) => Text('Gagal memuat akun: $e'),
-              ),
+              ] else ...[
+                // Pilih Rekening / Dompet Sumber (Horizontal Card Selector)
+                Text(
+                  isDebt ? 'Sumber Saldo' : 'Tujuan Saldo',
+                  style: AppTypography.labelSmall,
+                ),
+                const SizedBox(height: 8),
+                accountsAsync.when(
+                  data: (accs) {
+                    if (accs.isEmpty) {
+                      return const Text('Tidak ada akun tersedia.',
+                          style: TextStyle(fontSize: 12));
+                    }
+                    if (_selectedAccountId == null ||
+                        !accs.any((a) => a.id == _selectedAccountId)) {
+                      _selectedAccountId = accs.first.id;
+                    }
+
+                    final selectedAcc = accs
+                        .where((a) => a.id == _selectedAccountId)
+                        .firstOrNull;
+                    final isExceeding = isDebt &&
+                        selectedAcc != null &&
+                        _parsedAmount > 0 &&
+                        _parsedAmount > selectedAcc.balance;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _DebtAccountSelectorChips(
+                          accounts: accs,
+                          selectedAccountId: _selectedAccountId,
+                          onSelect: (id) =>
+                              setState(() => _selectedAccountId = id),
+                        ),
+                        if (isExceeding) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.warning_amber_rounded,
+                                  size: 14, color: AppColors.danger),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Saldo "${selectedAcc.name}" kurang (${CurrencyFormatter.format(selectedAcc.balance)})',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.danger,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                  loading: () => const SizedBox(
+                    height: 28,
+                    child: Center(
+                      child:
+                          Text('Memuat akun...', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  error: (e, _) => Text('Gagal memuat akun: $e'),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Catatan
@@ -1633,12 +2534,15 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
                           ),
                         )
                       : Text(
-                          isDebt
-                              ? 'Bayar & Potong Saldo'
-                              : 'Terima & Tambah Saldo',
+                          _useAllocatedFunds
+                              ? 'Bayarkan Utang & Masuk Riwayat'
+                              : (isDebt
+                                  ? 'Bayar & Potong Saldo'
+                                  : 'Terima & Tambah Saldo'),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
+                            color: Colors.black,
                           ),
                         ),
                 ),
@@ -1657,6 +2561,45 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
         context,
         'Masukkan nominal pembayaran lebih dari Rp 0.',
       );
+      return;
+    }
+
+    if (_useAllocatedFunds) {
+      if (amount > _reservedTotal) {
+        AppSnackBar.showWarning(
+          context,
+          'Nominal melebihi dana yang disisihkan (${CurrencyFormatter.format(_reservedTotal)}).',
+        );
+        return;
+      }
+
+      setState(() => _isSubmitting = true);
+      try {
+        await ref.read(debtRepositoryProvider).realizePaymentFromAllocation(
+              debtId: widget.debt.id!,
+              amount: amount,
+              note: _noteController.text.trim().isEmpty
+                  ? null
+                  : _noteController.text.trim(),
+            );
+
+        ref.read(debtRefreshProvider.notifier).state++;
+        ref.read(homeRefreshTriggerProvider.notifier).state++;
+
+        if (mounted) {
+          AppSnackBar.showSuccess(
+            context,
+            'Utang "${widget.debt.title}" dibayarkan & dicatat ke Riwayat!',
+          );
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        if (mounted) {
+          AppSnackBar.showError(context, 'Gagal membayarkan utang: $e');
+        }
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
       return;
     }
 

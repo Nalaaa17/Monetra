@@ -21,8 +21,11 @@ class MainActivity : FlutterFragmentActivity() {
     private var eventSink: EventChannel.EventSink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Ekstrak payload share sebelum super.onCreate agar URI content:// tidak diteruskan
+        // sebagai route deep-link ke GoRouter.
         pendingShare = extractSharePayload(intent)
+        sanitizeShareIntent(intent)
+        super.onCreate(savedInstanceState)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -53,14 +56,23 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        val payload = extractSharePayload(intent)
+        sanitizeShareIntent(intent)
         super.onNewIntent(intent)
         setIntent(intent)
-        val payload = extractSharePayload(intent) ?: return
+        if (payload == null) return
         val sink = eventSink
         if (sink != null) {
             sink.success(payload)
         } else {
             pendingShare = payload
+        }
+    }
+
+    private fun sanitizeShareIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) {
+            intent.data = null
+            intent.clipData = null
         }
     }
 
@@ -83,19 +95,26 @@ class MainActivity : FlutterFragmentActivity() {
 
     @Suppress("DEPRECATION")
     private fun readStreamUri(intent: Intent): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extraStream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
         }
+        if (extraStream != null) return extraStream
+
+        val clipUri = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (clipUri != null) return clipUri
+
+        return intent.data
     }
 
     private fun copyUriToCache(uri: Uri): String? {
         return try {
             val mime = contentResolver.getType(uri)?.lowercase() ?: ""
+            val uriLower = uri.toString().lowercase()
             val ext = when {
-                mime.contains("png") -> ".png"
-                mime.contains("webp") -> ".webp"
+                mime.contains("png") || uriLower.endsWith(".png") -> ".png"
+                mime.contains("webp") || uriLower.endsWith(".webp") -> ".webp"
                 else -> ".jpg"
             }
             val dir = File(cacheDir, "shared_receipts")

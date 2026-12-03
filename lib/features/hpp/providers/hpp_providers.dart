@@ -11,6 +11,7 @@ export '../utils/hpp_engine.dart';
 final menuRefreshTriggerProvider = StateProvider<int>((ref) => 0);
 
 final menusListProvider = FutureProvider<List<MenuItem>>((ref) async {
+  ref.watch(homeRefreshTriggerProvider);
   ref.watch(menuRefreshTriggerProvider);
   final repo = ref.watch(menuRepositoryProvider);
   return await repo.getAllMenus();

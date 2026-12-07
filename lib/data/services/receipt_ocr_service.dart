@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 class ReceiptOcrResult {
   final int? detectedAmount;
@@ -552,25 +553,73 @@ class ReceiptOcrParser {
 }
 
 class ReceiptOcrService {
-  /// Membaca foto struk (atau teks yang dibagikan) dan mengembalikan hasil parsing
+  /// Hook opsional untuk pengujian unit agar ekstraksi OCR perangkat bisa disimulasikan.
+  @visibleForTesting
+  static Future<String?> Function(String imagePath)? onDeviceOcrExtractorOverride;
+
+  static Future<String?> _extractTextFromImageOnDevice(String imagePath) async {
+    if (onDeviceOcrExtractorOverride != null) {
+      return await onDeviceOcrExtractorOverride!(imagePath);
+    }
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      return null;
+    }
+
+    TextRecognizer? recognizer;
+    try {
+      final inputImage = InputImage.fromFilePath(imagePath);
+      recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+      final recognized = await recognizer.processImage(inputImage);
+      final text = recognized.text.trim();
+      return text.isEmpty ? null : text;
+    } catch (e) {
+      debugPrint('On-device ML Kit OCR note: $e');
+      return null;
+    } finally {
+      try {
+        await recognizer?.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Membaca foto struk (atau teks yang dibagikan) menggunakan OCR on-device
+  /// (ML Kit pada Android/iOS, 100% offline) dan mengembalikan hasil parsing.
   static Future<ReceiptOcrResult> scanReceipt(
     String imagePath, {
     String? sharedText,
   }) async {
-    if (sharedText != null && sharedText.trim().isNotEmpty) {
-      return ReceiptOcrParser.parseReceiptText(sharedText);
+    final cleanShared = sharedText?.trim() ?? '';
+    ReceiptOcrResult? sharedResult;
+    if (cleanShared.isNotEmpty) {
+      sharedResult = ReceiptOcrParser.parseReceiptText(cleanShared);
+      if (sharedResult.hasDetection || imagePath.trim().isEmpty) {
+        return sharedResult;
+      }
     }
 
     final file = File(imagePath);
     if (!await file.exists()) {
-      return const ReceiptOcrResult(rawText: '');
+      return sharedResult ?? const ReceiptOcrResult(rawText: '');
     }
 
     try {
+      // 1. OCR gambar nyata di perangkat (Android/iOS ML Kit)
+      final onDeviceText = await _extractTextFromImageOnDevice(imagePath);
+      if (onDeviceText != null && onDeviceText.trim().isNotEmpty) {
+        final combined = cleanShared.isNotEmpty
+            ? '$cleanShared\n$onDeviceText'
+            : onDeviceText;
+        return ReceiptOcrParser.parseReceiptText(combined);
+      }
+
+      if (sharedResult != null) {
+        return sharedResult;
+      }
+
       final fileName =
           file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : '';
 
-      // 1. Cek file teks pendamping bila ada
+      // 2. Cek file teks pendamping bila ada
       final txtCompanion =
           File('${imagePath.replaceAll(RegExp(r'\.[^.]+$'), '')}.txt');
       if (await txtCompanion.exists()) {
@@ -578,7 +627,7 @@ class ReceiptOcrService {
         return ReceiptOcrParser.parseReceiptText(content);
       }
 
-      // 2. Fallback cerdas: deteksi pola umum berdasarkan nama file foto
+      // 3. Fallback cerdas: deteksi pola umum berdasarkan nama file foto
       final nameUpper = fileName.toUpperCase();
       final mockBuilder = StringBuffer();
 
@@ -615,7 +664,7 @@ class ReceiptOcrService {
       return const ReceiptOcrResult(rawText: '');
     } catch (e) {
       debugPrint('Error OCR scanning: $e');
-      return const ReceiptOcrResult(rawText: '');
+      return sharedResult ?? const ReceiptOcrResult(rawText: '');
     }
   }
 }

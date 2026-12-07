@@ -5,6 +5,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/repositories/report_repository.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
 import '../../home/providers/home_providers.dart';
 import '../providers/report_providers.dart';
@@ -219,8 +220,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         );
                       },
                       loading: () => const ReportsSkeleton(),
-                      error: (e, _) =>
-                          Center(child: Text('Error laporan: $e')),
+                      error: (e, _) => AppErrorView(
+                        title: 'Gagal memuat laporan keuangan',
+                        message: '$e',
+                        onRetry: () {
+                          ref.read(homeRefreshTriggerProvider.notifier).state++;
+                        },
+                      ),
                     ),
                   ),
                 ),

@@ -2,6 +2,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../database/app_database.dart';
 import '../models/debt_model.dart';
 import '../models/transaction.dart';
+import '../services/notification_service.dart';
 
 class DebtContributionDetail {
   final int id;
@@ -32,27 +33,65 @@ class DebtContributionDetail {
 }
 
 class DebtRepository {
+  Future<void> _syncDebtReminder(DebtModel debt) async {
+    final id = debt.id;
+    if (id == null) return;
+    if (debt.isSettled || debt.dueDate == null || debt.remainingAmount <= 0) {
+      await NotificationService.cancelDebtReminder(id);
+      return;
+    }
+    final profileKey = await AppDatabase.getActiveProfileKey();
+    await NotificationService.scheduleDebtReminder(
+      debtId: id,
+      title: debt.title,
+      personName: debt.personName,
+      isDebt: debt.isDebt,
+      dueDate: debt.dueDate!,
+      remainingAmount: debt.remainingAmount,
+      profileKey: profileKey,
+    );
+  }
+
   Future<int> insertDebt(DebtModel debt) async {
     final db = await AppDatabase.instance;
-    return await db.insert('debts', debt.toMap());
+    final id = await db.insert('debts', debt.toMap());
+    await _syncDebtReminder(
+      DebtModel(
+        id: id,
+        title: debt.title,
+        personName: debt.personName,
+        type: debt.type,
+        totalAmount: debt.totalAmount,
+        paidAmount: debt.paidAmount,
+        dueDate: debt.dueDate,
+        note: debt.note,
+        isSettled: debt.isSettled,
+        createdAt: debt.createdAt,
+      ),
+    );
+    return id;
   }
 
   Future<int> updateDebt(DebtModel debt) async {
     final db = await AppDatabase.instance;
-    return await db.update(
+    final rows = await db.update(
       'debts',
       debt.toMap(),
       where: 'id = ?',
       whereArgs: [debt.id],
     );
+    await _syncDebtReminder(debt);
+    return rows;
   }
 
   Future<int> deleteDebt(int id) async {
     final db = await AppDatabase.instance;
-    return await db.transaction((txn) async {
+    final deleted = await db.transaction((txn) async {
       await txn.delete('debt_contributions', where: 'debtId = ?', whereArgs: [id]);
       return await txn.delete('debts', where: 'id = ?', whereArgs: [id]);
     });
+    await NotificationService.cancelDebtReminder(id);
+    return deleted;
   }
 
   Future<void> recordPayment(
@@ -145,6 +184,10 @@ class DebtRepository {
         }
       }
     });
+    final updated = await db.query('debts', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (updated.isNotEmpty) {
+      await _syncDebtReminder(DebtModel.fromMap(updated.first));
+    }
   }
 
   Future<void> toggleSettle(int id, bool currentStatus) async {
@@ -155,6 +198,10 @@ class DebtRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    final rows = await db.query('debts', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isNotEmpty) {
+      await _syncDebtReminder(DebtModel.fromMap(rows.first));
+    }
   }
 
   Future<List<DebtModel>> getAllDebts({String? type}) async {
@@ -251,7 +298,7 @@ class DebtRepository {
     final db = await AppDatabase.instance;
     final now = DateTime.now();
 
-    return await db.transaction((txn) async {
+    final realized = await db.transaction((txn) async {
       final debtRows =
           await txn.query('debts', where: 'id = ?', whereArgs: [debtId], limit: 1);
       if (debtRows.isEmpty) return 0;
@@ -348,6 +395,62 @@ class DebtRepository {
 
       return totalRealized;
     });
+
+    if (realized > 0) {
+      final updated =
+          await db.query('debts', where: 'id = ?', whereArgs: [debtId], limit: 1);
+      if (updated.isNotEmpty) {
+        await _syncDebtReminder(DebtModel.fromMap(updated.first));
+      }
+    }
+    return realized;
+  }
+
+  /// Mengambil seluruh riwayat cicilan & alokasi terkunci untuk satu utang.
+  Future<List<DebtContributionDetail>> getContributionHistoryForDebt(
+    int debtId,
+  ) async {
+    final db = await AppDatabase.instance;
+    final rows = await db.rawQuery('''
+      SELECT
+        dc.*,
+        a.name as accountName,
+        a.colorHex as accountColorHex,
+        a.iconCodePoint as accountIconCodePoint,
+        a.logoKey as accountLogoKey
+      FROM debt_contributions dc
+      LEFT JOIN accounts a ON dc.sourceAccountId = a.id
+      WHERE dc.debtId = ?
+      ORDER BY dc.isRealized ASC, dc.date DESC, dc.id DESC
+    ''', [debtId]);
+
+    return rows.map((row) {
+      return DebtContributionDetail(
+        id: (row['id'] as num).toInt(),
+        debtId: (row['debtId'] as num).toInt(),
+        sourceAccountId: (row['sourceAccountId'] as num?)?.toInt() ?? 0,
+        amount: (row['amount'] as num).toInt(),
+        date: DateTime.tryParse(row['date'] as String? ?? '') ?? DateTime.now(),
+        note: row['note'] as String?,
+        isRealized: ((row['isRealized'] as num?)?.toInt() ?? 0) == 1,
+        accountName: row['accountName'] as String? ?? 'Rekening',
+        accountColorHex: row['accountColorHex'] as String? ?? '0xFF38BDF8',
+        accountIconCodePoint:
+            (row['accountIconCodePoint'] as num?)?.toInt() ?? 0xe84f,
+        accountLogoKey: row['accountLogoKey'] as String?,
+      );
+    }).toList();
+  }
+
+  /// Membatalkan/melepas satu alokasi dana cicilan yang masih terkunci (isRealized = 0)
+  /// agar saldo kembali ke saldo siap pakai jika terjadi salah input nominal.
+  Future<int> cancelPendingAllocation(int contributionId) async {
+    final db = await AppDatabase.instance;
+    return await db.delete(
+      'debt_contributions',
+      where: 'id = ? AND isRealized = 0',
+      whereArgs: [contributionId],
+    );
   }
 
   Future<int?> _resolveDebtExpenseCategoryId(DatabaseExecutor txn) async {

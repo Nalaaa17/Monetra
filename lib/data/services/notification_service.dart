@@ -229,6 +229,129 @@ class NotificationService {
     } catch (_) {}
   }
 
+  static int debtReminderIdH3(int debtId) => 200000 + (debtId * 2);
+  static int debtReminderIdH1(int debtId) => 200000 + (debtId * 2) + 1;
+
+  /// Menghitung jadwal notifikasi H-3 dan H-1 jam 09:00 lokal yang masih di masa depan.
+  static ({DateTime? h3, DateTime? h1}) computeDebtReminderDates(
+    DateTime dueDate, {
+    DateTime? now,
+  }) {
+    final refNow = now ?? DateTime.now();
+    final d3 = dueDate.subtract(const Duration(days: 3));
+    final d1 = dueDate.subtract(const Duration(days: 1));
+    final t3 = DateTime(d3.year, d3.month, d3.day, 9, 0);
+    final t1 = DateTime(d1.year, d1.month, d1.day, 9, 0);
+    return (
+      h3: t3.isAfter(refNow) ? t3 : null,
+      h1: t1.isAfter(refNow) ? t1 : null,
+    );
+  }
+
+  /// Menjadwalkan pengingat H-3 dan H-1 sebelum jatuh tempo Utang / Piutang.
+  static Future<void> scheduleDebtReminder({
+    required int debtId,
+    required String title,
+    required String personName,
+    required bool isDebt,
+    required DateTime dueDate,
+    required int remainingAmount,
+    String? profileKey,
+  }) async {
+    resolveAndSetLocalTimezone();
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      return;
+    }
+
+    await cancelDebtReminder(debtId);
+    if (remainingAmount <= 0) return;
+
+    try {
+      await initialize();
+      final schedule = computeDebtReminderDates(dueDate);
+      final counterparty = personName.trim().isNotEmpty ? ' ($personName)' : '';
+      final kindLabel = isDebt ? 'Utang' : 'Piutang';
+      final actionHint = isDebt ? 'Sisa harus dibayar' : 'Sisa perlu ditagih';
+      final payloadTag = 'profile:${profileKey ?? 'default'};debtId:$debtId';
+
+      const androidDetails = AndroidNotificationDetails(
+        'debt_reminders_channel',
+        'Pengingat Utang & Piutang',
+        channelDescription: 'Notifikasi H-3 dan H-1 jatuh tempo utang/piutang Monetra',
+        importance: Importance.high,
+        priority: Priority.high,
+      );
+      const notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(),
+      );
+
+      Future<void> scheduleOne(
+        int id,
+        DateTime target,
+        String notifTitle,
+        String notifBody,
+      ) async {
+        final scheduledTz = tz.TZDateTime.from(target, tz.local);
+        try {
+          await _notificationsPlugin.zonedSchedule(
+            id,
+            notifTitle,
+            notifBody,
+            scheduledTz,
+            notificationDetails,
+            payload: payloadTag,
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        } catch (_) {
+          await _notificationsPlugin.zonedSchedule(
+            id,
+            notifTitle,
+            notifBody,
+            scheduledTz,
+            notificationDetails,
+            payload: payloadTag,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        }
+      }
+
+      if (schedule.h3 != null) {
+        await scheduleOne(
+          debtReminderIdH3(debtId),
+          schedule.h3!,
+          'Pengingat $kindLabel H-3',
+          '$title$counterparty jatuh tempo 3 hari lagi. $actionHint ${CurrencyFormatter.format(remainingAmount)}.',
+        );
+      }
+
+      if (schedule.h1 != null) {
+        await scheduleOne(
+          debtReminderIdH1(debtId),
+          schedule.h1!,
+          '$kindLabel Jatuh Tempo Besok!',
+          '$title$counterparty jatuh tempo besok. $actionHint ${CurrencyFormatter.format(remainingAmount)}.',
+        );
+      }
+    } catch (e) {
+      debugPrint('Gagal menjadwalkan notifikasi utang: $e');
+    }
+  }
+
+  static Future<void> cancelDebtReminder(int debtId) async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      return;
+    }
+    try {
+      await _notificationsPlugin.cancel(debtReminderIdH3(debtId));
+      await _notificationsPlugin.cancel(debtReminderIdH1(debtId));
+    } catch (_) {}
+  }
+
   /// Menampilkan ringkasan notifikasi ketika transaksi berulang dicatat otomatis.
   static Future<void> showRecurringRecordedNotification({
     required int count,

@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/repositories/goal_repository.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
 import '../../home/providers/home_providers.dart';
 import '../providers/goal_providers.dart';
@@ -251,15 +252,12 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
             );
           },
           loading: () => const GoalsScreenSkeleton(),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                'Gagal memuat target: $err',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.danger),
-              ),
-            ),
+          error: (err, _) => AppErrorView(
+            title: 'Gagal memuat target tabungan',
+            message: '$err',
+            onRetry: () {
+              ref.read(homeRefreshTriggerProvider.notifier).state++;
+            },
           ),
         ),
       );

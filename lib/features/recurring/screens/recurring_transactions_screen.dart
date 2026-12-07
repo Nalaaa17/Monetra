@@ -10,6 +10,7 @@ import '../../../data/repositories/recurring_transaction_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../core/utils/app_snack_bar.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../home/providers/home_providers.dart';
 import '../providers/recurring_providers.dart';
 import '../widgets/recurring_form_modal.dart';
@@ -83,15 +84,12 @@ class _RecurringTransactionsScreenState
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                'Gagal memuat jadwal berulang: $err',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.danger),
-              ),
-            ),
+          error: (err, _) => AppErrorView(
+            title: 'Gagal memuat jadwal berulang',
+            message: '$err',
+            onRetry: () {
+              ref.read(homeRefreshTriggerProvider.notifier).state++;
+            },
           ),
         ),
       ),
@@ -156,7 +154,7 @@ class _RecurringTransactionsScreenState
     final netColor = net >= 0 ? AppColors.tertiary : AppColors.danger;
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
@@ -168,41 +166,27 @@ class _RecurringTransactionsScreenState
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Estimasi Rutin / Bulan',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleMedium.copyWith(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                    Text(
-                      'Dicatat otomatis saat membuka aplikasi pada tanggal jatuh tempo',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.textSecondaryOf(context),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Estimasi Rutin / Bulan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.titleSmall.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.14),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${summary.activeCount} Aktif',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: isDark ? AppColors.primary : AppColors.primaryDark,
                   ),
@@ -210,23 +194,23 @@ class _RecurringTransactionsScreenState
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: _buildMetricBox(
                   context: context,
-                  label: 'Pemasukan Rutin',
+                  label: 'Masuk',
                   amount: summary.monthlyIncomeEstimate,
                   color: AppColors.tertiary,
                   icon: Icons.arrow_downward_rounded,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: _buildMetricBox(
                   context: context,
-                  label: 'Pengeluaran Rutin',
+                  label: 'Keluar',
                   amount: summary.monthlyExpenseEstimate,
                   color: AppColors.danger,
                   icon: Icons.arrow_upward_rounded,
@@ -234,53 +218,44 @@ class _RecurringTransactionsScreenState
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: netColor.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                Icon(Icons.balance_rounded, size: 16, color: netColor),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Selisih Rutin Bulanan',
+                    'Selisih',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.labelSmall.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimaryOf(context),
+                      color: AppColors.textSecondaryOf(context),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${net >= 0 ? '+' : '-'}${CurrencyFormatter.format(net.abs())}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
-                      color: netColor,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${net >= 0 ? '+' : '-'}${CurrencyFormatter.format(net.abs())}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                        color: netColor,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          if (summary.hasWeeklyRule) ...[
-            const SizedBox(height: 8),
-            Text(
-              '* Jadwal mingguan dihitung estimasi 4x per bulan.',
-              style: AppTypography.labelSmall.copyWith(
-                fontSize: 11,
-                color: AppColors.textSecondaryOf(context),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -443,45 +418,49 @@ class _RecurringTransactionsScreenState
       countdownText = 'Dijeda';
       countdownColor = AppColors.textSecondaryOf(context);
     } else if (daysUntil <= 0) {
-      countdownText = 'Jatuh tempo hari ini';
+      countdownText = 'Hari ini';
       countdownColor = AppColors.danger;
     } else if (daysUntil == 1) {
       countdownText = 'Besok';
       countdownColor = const Color(0xFFD97706);
     } else if (daysUntil <= 3) {
-      countdownText = '$daysUntil hari lagi';
+      countdownText = '${daysUntil}h lagi';
       countdownColor = const Color(0xFFD97706);
     } else {
-      countdownText = '$daysUntil hari lagi';
+      countdownText = DateFormatter.formatShort(item.nextRunDate);
       countdownColor = AppColors.textSecondaryOf(context);
     }
 
     return Opacity(
-      opacity: item.isActive ? 1.0 : 0.72,
+      opacity: item.isActive ? 1.0 : 0.65,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
+        margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Theme.of(context).dividerColor),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           onTap: () => showRecurringFormModal(context, ref, detail: item),
           child: Padding(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.fromLTRB(14, 13, 10, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: catColor.withValues(alpha: 0.14),
-                      child: Icon(catIcon, color: catColor, size: 20),
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: catColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(catIcon, color: catColor, size: 19),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,60 +469,26 @@ class _RecurringTransactionsScreenState
                             item.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTypography.titleMedium.copyWith(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                            style: AppTypography.titleSmall.copyWith(
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 3),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(
-                                    alpha: isDark ? 0.2 : 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  item.scheduleLabel,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? AppColors.primary
-                                        : AppColors.primaryDark,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${item.accountName}${item.accountIsArchived ? ' (Diarsipkan)' : ''}',
-                                style: AppTypography.labelSmall.copyWith(
-                                  fontSize: 11.5,
-                                  color: AppColors.textSecondaryOf(context),
-                                ),
-                              ),
-                              if (item.categoryName != null)
-                                Text(
-                                  '• ${item.categoryName}',
-                                  style: AppTypography.labelSmall.copyWith(
-                                    fontSize: 11.5,
-                                    color: AppColors.textSecondaryOf(context),
-                                  ),
-                                ),
-                            ],
+                          Text(
+                            '${item.scheduleLabel} • ${item.accountName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.bodySmall.copyWith(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 115),
+                      constraints: const BoxConstraints(maxWidth: 102),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
@@ -552,9 +497,8 @@ class _RecurringTransactionsScreenState
                             alignment: Alignment.centerRight,
                             child: Text(
                               '$sign${CurrencyFormatter.format(item.amount)}',
-                              style: AppTypography.titleMedium.copyWith(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                              style: AppTypography.titleSmall.copyWith(
+                                fontWeight: FontWeight.w700,
                                 color: amountColor,
                               ),
                             ),
@@ -575,103 +519,85 @@ class _RecurringTransactionsScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
+                const SizedBox(height: 8),
+                Row(
                   children: [
-                    Text(
-                      'Berikutnya: ${DateFormatter.formatShort(item.nextRunDate)}',
-                      style: AppTypography.labelSmall.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimaryOf(context),
+                    TextButton.icon(
+                      onPressed: () => _confirmRecordNow(context, item),
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.primary
+                            .withValues(alpha: isDark ? 0.16 : 0.14),
+                        foregroundColor:
+                            isDark ? AppColors.primary : AppColors.primaryDark,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                      label: const Text(
+                        'Catat',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    if (item.lastRunDate != null)
-                      Text(
-                        'Terakhir dicatat: ${DateFormatter.formatShort(item.lastRunDate!)}',
-                        style: AppTypography.labelSmall.copyWith(
-                          fontSize: 11,
-                          color: AppColors.textSecondaryOf(context),
+                    const Spacer(),
+                    SizedBox(
+                      height: 30,
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        child: Switch.adaptive(
+                          value: item.isActive,
+                          activeTrackColor: AppColors.primary,
+                          onChanged: (val) => _toggleRule(item, val),
                         ),
                       ),
-                  ],
-                ),
-                const Divider(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => _confirmRecordNow(context, item),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 40),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(Icons.more_vert_rounded, size: 19),
+                      tooltip: 'Aksi',
+                      onSelected: (action) {
+                        if (action == 'edit') {
+                          showRecurringFormModal(context, ref, detail: item);
+                        } else if (action == 'delete') {
+                          _confirmDeleteRule(context, item);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 18),
+                              SizedBox(width: 10),
+                              Text('Ubah'),
+                            ],
+                          ),
                         ),
-                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('Catat Sekarang'),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            item.isActive ? 'Aktif' : 'Dijeda',
-                            style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.textSecondaryOf(context),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Switch.adaptive(
-                            value: item.isActive,
-                            onChanged: (val) => _toggleRule(item, val),
-                          ),
-                          PopupMenuButton<String>(
-                            icon: const Icon(Icons.more_vert_rounded, size: 20),
-                            tooltip: 'Aksi Jadwal',
-                            onSelected: (action) {
-                              if (action == 'edit') {
-                                showRecurringFormModal(context, ref,
-                                    detail: item);
-                              } else if (action == 'delete') {
-                                _confirmDeleteRule(context, item);
-                              }
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.edit_outlined, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Ubah Jadwal'),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.delete_outline_rounded,
-                                        size: 18, color: AppColors.danger),
-                                    SizedBox(width: 10),
-                                    Text(
-                                      'Hapus Jadwal',
-                                      style: TextStyle(color: AppColors.danger),
-                                    ),
-                                  ],
-                                ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline_rounded,
+                                  size: 18, color: AppColors.danger),
+                              SizedBox(width: 10),
+                              Text(
+                                'Hapus',
+                                style: TextStyle(color: AppColors.danger),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -767,19 +693,11 @@ class _RecurringTransactionsScreenState
           ),
           const SizedBox(height: 12),
           Text(
-            'Belum Ada Transaksi Berulang',
+            'Belum Ada Jadwal Rutin',
             textAlign: TextAlign.center,
-            style: AppTypography.titleLarge.copyWith(fontSize: 16),
+            style: AppTypography.titleSmall.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Atur pengeluaran rutin seperti Wi-Fi/kuota, sewa kos, cicilan, atau gaji tanggal 25 agar otomatis tercatat tanpa input ulang.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyMedium.copyWith(
-              color: AppColors.textSecondaryOf(context),
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ElevatedButton.icon(
             onPressed: () => showRecurringFormModal(context, ref),
             style: ElevatedButton.styleFrom(
@@ -787,7 +705,7 @@ class _RecurringTransactionsScreenState
               foregroundColor: Colors.black,
             ),
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Buat Jadwal Pertama'),
+            label: const Text('Buat Jadwal'),
           ),
         ],
       ),

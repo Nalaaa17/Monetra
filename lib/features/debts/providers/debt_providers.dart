@@ -23,6 +23,14 @@ final debtPendingAllocationsProvider =
   return repo.getPendingAllocationsMap();
 });
 
+final debtContributionHistoryProvider =
+    FutureProvider.family<List<DebtContributionDetail>, int>((ref, debtId) async {
+  ref.watch(homeRefreshTriggerProvider);
+  ref.watch(debtRefreshProvider);
+  final repo = ref.watch(debtRepositoryProvider);
+  return repo.getContributionHistoryForDebt(debtId);
+});
+
 class DebtOverallSummary {
   final int totalDebtRemaining;
   final int totalReceivableRemaining;

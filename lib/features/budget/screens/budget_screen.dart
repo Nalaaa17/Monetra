@@ -9,6 +9,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/icon_helper.dart';
 import '../../../data/models/category_budget.dart';
 import '../../../shared/providers/repository_providers.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
 import '../../home/providers/home_providers.dart';
 import '../../home/widgets/spending_progress_card.dart';
@@ -64,7 +65,14 @@ class BudgetScreen extends ConsumerWidget {
             overallAsync.when(
               data: (summary) => _buildOverallBudgetCard(context, ref, summary),
               loading: () => const HeroCardSkeleton(height: 162),
-              error: (err, _) => Text('Gagal memuat budget: $err'),
+              error: (err, _) => AppErrorView(
+                compact: true,
+                title: 'Gagal memuat ringkasan budget',
+                message: '$err',
+                onRetry: () {
+                  ref.read(budgetRefreshTriggerProvider.notifier).state++;
+                },
+              ),
             ),
 
             const SizedBox(height: 18),
@@ -118,7 +126,14 @@ class BudgetScreen extends ConsumerWidget {
                 );
               },
               loading: () => const BudgetCategoriesSkeleton(),
-              error: (err, _) => Text('Error: $err'),
+              error: (err, _) => AppErrorView(
+                compact: true,
+                title: 'Gagal memuat kategori anggaran',
+                message: '$err',
+                onRetry: () {
+                  ref.read(budgetRefreshTriggerProvider.notifier).state++;
+                },
+              ),
             ),
             const SizedBox(height: 40),
           ],

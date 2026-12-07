@@ -16,6 +16,7 @@ import '../../../data/repositories/transaction_repository.dart';
 import '../../../data/repositories/transfer_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
 import '../../home/providers/home_providers.dart';
 import '../../transaction/screens/edit_transaction_screen.dart';
@@ -257,7 +258,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   );
                 },
                 loading: () => const HistoryListSkeleton(),
-                error: (e, _) => Center(child: Text('Error riwayat: $e')),
+                error: (e, _) => AppErrorView(
+                  title: 'Gagal memuat riwayat transaksi',
+                  message: '$e',
+                  onRetry: () {
+                    ref.read(homeRefreshTriggerProvider.notifier).state++;
+                  },
+                ),
               ),
             ),
           ),

@@ -10,6 +10,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../data/repositories/account_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
 import '../../home/providers/home_providers.dart';
 import '../widgets/account_form_modal.dart';
@@ -149,8 +150,12 @@ class _ManageAccountsScreenState extends ConsumerState<ManageAccountsScreen> {
           );
         },
         loading: () => const ManageAccountsSkeleton(),
-        error: (e, _) => Center(
-          child: Text('Gagal memuat akun: $e', style: const TextStyle(color: AppColors.danger)),
+        error: (e, _) => AppErrorView(
+          title: 'Gagal memuat rekening & dompet',
+          message: '$e',
+          onRetry: () {
+            ref.read(homeRefreshTriggerProvider.notifier).state++;
+          },
         ),
       ),
     );

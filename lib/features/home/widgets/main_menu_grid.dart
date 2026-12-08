@@ -5,7 +5,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../core/router/app_router.dart';
 import '../../profile/providers/profile_provider.dart';
-import 'quick_feature_modals.dart';
 
 class MainMenuGrid extends ConsumerWidget {
   const MainMenuGrid({super.key});
@@ -148,8 +147,7 @@ class MainMenuGrid extends ConsumerWidget {
                   icon: Icons.smart_toy_outlined,
                   label: 'AI Advisor',
                   color: const Color(0xFF14B8A6),
-                  badge: 'Soon',
-                  onTap: () => QuickFeatureModals.showAIAdvisorModal(context),
+                  onTap: () => context.push(AppRouter.advisor),
                 ),
               ],
             ),

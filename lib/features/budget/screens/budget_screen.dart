@@ -94,7 +94,7 @@ class BudgetScreen extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  'Klik untuk atur limit',
+                  'Ketuk untuk atur',
                   style: AppTypography.labelSmall.copyWith(
                     color: AppColors.textSecondaryOf(context),
                   ),
@@ -234,7 +234,7 @@ class BudgetScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Total Anggaran Bulanan',
+                'Anggaran Bulanan',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.65),
                   fontSize: 12.5,
@@ -279,7 +279,7 @@ class BudgetScreen extends ConsumerWidget {
           Text(
             hasBudget
                 ? CurrencyFormatter.format(summary.monthlyTarget)
-                : 'Belum Ditentukan',
+                : 'Belum Diatur',
             style: AppTypography.headlineLarge.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w800,

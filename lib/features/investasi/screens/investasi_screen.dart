@@ -6,6 +6,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../providers/investasi_providers.dart';
 import '../../../shared/providers/repository_providers.dart';
+import '../../../shared/widgets/app_error_view.dart';
 
 class InvestasiScreen extends ConsumerStatefulWidget {
   const InvestasiScreen({super.key});
@@ -147,11 +148,12 @@ class _InvestasiScreenState extends ConsumerState<InvestasiScreen> {
                     child: CircularProgressIndicator(color: AppColors.primary),
                   ),
                 ),
-                error: (e, _) => Center(
-                  child: Text(
-                    'Gagal memuat data: $e',
-                    style: AppTypography.bodySmall.copyWith(color: AppColors.danger),
-                  ),
+                error: (e, _) => AppErrorView(
+                  title: 'Gagal memuat aset investasi',
+                  message: '$e',
+                  onRetry: () {
+                    ref.read(investmentRefreshProvider.notifier).state++;
+                  },
                 ),
               ),
 

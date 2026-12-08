@@ -8,6 +8,7 @@ import '../../../data/database/app_database.dart';
 import '../../home/providers/home_providers.dart';
 import '../../../core/utils/app_snack_bar.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../providers/profile_provider.dart';
 
 class ManageProfilesScreen extends ConsumerStatefulWidget {
@@ -251,8 +252,12 @@ class _ManageProfilesScreenState extends ConsumerState<ManageProfilesScreen> {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
-        error: (e, _) => Center(
-          child: Text('Gagal memuat profil: $e'),
+        error: (e, _) => AppErrorView(
+          title: 'Gagal memuat daftar profil',
+          message: '$e',
+          onRetry: () {
+            ref.read(profileRefreshTriggerProvider.notifier).state++;
+          },
         ),
       ),
     );

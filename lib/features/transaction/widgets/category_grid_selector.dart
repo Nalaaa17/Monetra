@@ -29,13 +29,19 @@ class CategoryGridSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Pilih Kategori',
-              style: AppTypography.titleMedium.copyWith(fontSize: 14),
+            Expanded(
+              child: Text(
+                'Pilih Kategori',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.titleMedium.copyWith(fontSize: 14),
+              ),
             ),
-            ?trailing,
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing!,
+            ],
           ],
         ),
         const SizedBox(height: 10),

@@ -11,6 +11,7 @@ import '../../../data/services/vacation_pdf_service.dart';
 import '../../home/providers/home_providers.dart';
 import '../../../core/utils/app_snack_bar.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../providers/vacation_providers.dart';
 import '../widgets/add_vacation_expense_sheet.dart';
 
@@ -328,7 +329,16 @@ class VacationDetailScreen extends ConsumerWidget {
       },
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (err, _) => Scaffold(body: Center(child: Text('Error: $err'))),
+      error: (err, _) => Scaffold(
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
+        body: AppErrorView(
+          title: 'Gagal memuat detail liburan',
+          message: '$err',
+          onRetry: () {
+            ref.read(vacationRefreshTriggerProvider.notifier).state++;
+          },
+        ),
+      ),
     );
   }
 

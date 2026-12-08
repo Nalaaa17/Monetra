@@ -10,6 +10,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/services/receipt_ocr_service.dart';
 import '../../../data/services/share_intent_service.dart';
 import '../../../shared/providers/repository_providers.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../home/providers/home_providers.dart';
 import '../providers/transaction_form_provider.dart';
 import '../widgets/account_chips_selector.dart';
@@ -269,7 +270,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         onSelectAccount: formNotifier.setAccount,
                       ),
                       loading: () => const LinearProgressIndicator(),
-                      error: (e, _) => Text('Gagal memuat akun: $e'),
+                      error: (e, _) => AppErrorView(
+                        compact: true,
+                        title: 'Gagal memuat rekening',
+                        message: '$e',
+                        onRetry: () {
+                          ref.read(homeRefreshTriggerProvider.notifier).state++;
+                        },
+                      ),
                     ),
                     const SizedBox(height: 18),
 

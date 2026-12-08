@@ -6,6 +6,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/vacation.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../providers/vacation_providers.dart';
 import 'create_vacation_sheet.dart';
 
@@ -101,7 +102,13 @@ class VacationsScreen extends ConsumerWidget {
                 child: CircularProgressIndicator(),
               ),
             ),
-            error: (err, _) => Center(child: Text('Error: $err')),
+            error: (err, _) => AppErrorView(
+              title: 'Gagal memuat kantong liburan',
+              message: '$err',
+              onRetry: () {
+                ref.read(vacationRefreshTriggerProvider.notifier).state++;
+              },
+            ),
           ),
 
           const SizedBox(height: 24),

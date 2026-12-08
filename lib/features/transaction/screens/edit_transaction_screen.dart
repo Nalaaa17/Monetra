@@ -8,6 +8,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/repositories/transaction_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../home/providers/home_providers.dart';
 import '../providers/transaction_form_provider.dart';
 import '../widgets/account_chips_selector.dart';
@@ -232,7 +233,14 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                         setState(() => _selectedAccountId = id),
                   ),
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Error: $e'),
+                  error: (e, _) => AppErrorView(
+                    compact: true,
+                    title: 'Gagal memuat rekening',
+                    message: '$e',
+                    onRetry: () {
+                      ref.read(homeRefreshTriggerProvider.notifier).state++;
+                    },
+                  ),
                 ),
                 const SizedBox(height: 18),
 

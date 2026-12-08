@@ -25,7 +25,6 @@ import '../../transaction/screens/edit_transaction_screen.dart';
 import '../providers/home_providers.dart';
 import '../widgets/hero_sekilas_card.dart';
 import '../widgets/main_menu_grid.dart';
-import '../widgets/quick_feature_modals.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -147,7 +146,7 @@ class HomeScreen extends ConsumerWidget {
               } else if (val == 'profiles') {
                 context.push(AppRouter.profiles);
               } else if (val == 'advisor') {
-                QuickFeatureModals.showAIAdvisorModal(context);
+                context.push(AppRouter.advisor);
               } else if (val == 'lock') {
                 ref.read(isQuickAccessActiveProvider.notifier).state = false;
                 ref.read(isAppLockedProvider.notifier).state = true;

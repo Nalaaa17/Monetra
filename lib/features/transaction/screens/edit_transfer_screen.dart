@@ -8,6 +8,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/repositories/transfer_repository.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../../home/providers/home_providers.dart';
 import '../widgets/balance_warning_dialog.dart';
 import '../widgets/custom_numeric_keypad.dart';
@@ -193,7 +194,14 @@ class _EditTransferScreenState extends ConsumerState<EditTransferScreen> {
                       onSwap: _swapAccounts,
                     ),
                     loading: () => const LinearProgressIndicator(),
-                    error: (e, _) => Text('Error: $e'),
+                    error: (e, _) => AppErrorView(
+                      compact: true,
+                      title: 'Gagal memuat rekening',
+                      message: '$e',
+                      onRetry: () {
+                        ref.read(homeRefreshTriggerProvider.notifier).state++;
+                      },
+                    ),
                   ),
                   const SizedBox(height: 16),
                   _buildAmountDisplay(),

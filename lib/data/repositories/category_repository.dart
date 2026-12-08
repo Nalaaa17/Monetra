@@ -61,5 +61,46 @@ class CategoryRepository {
       whereArgs: [id],
     );
   }
+
+  /// Menghitung jumlah transaksi yang memakai kategori ini untuk info konfirmasi hapus.
+  Future<int> countTransactionsForCategory(int id) async {
+    final db = await AppDatabase.instance;
+    final res = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM transactions WHERE categoryId = ?',
+      [id],
+    );
+    return (res.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Menghapus kategori secara permanen. Transaksi lama tetap aman (categoryId -> NULL).
+  Future<int> deleteCategory(int id) async {
+    final db = await AppDatabase.instance;
+    return await db.transaction((txn) async {
+      await txn.update(
+        'transactions',
+        {'categoryId': null},
+        where: 'categoryId = ?',
+        whereArgs: [id],
+      );
+      await txn.update(
+        'recurring_transactions',
+        {'categoryId': null},
+        where: 'categoryId = ?',
+        whereArgs: [id],
+      );
+      try {
+        await txn.delete(
+          'category_budgets',
+          where: 'categoryId = ?',
+          whereArgs: [id],
+        );
+      } catch (_) {}
+      return await txn.delete(
+        'categories',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
 }
 

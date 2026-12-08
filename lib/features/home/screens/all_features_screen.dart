@@ -5,7 +5,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../profile/providers/profile_provider.dart';
-import '../widgets/quick_feature_modals.dart';
 
 class AllFeaturesScreen extends ConsumerWidget {
   const AllFeaturesScreen({super.key});
@@ -138,8 +137,7 @@ class AllFeaturesScreen extends ConsumerWidget {
             icon: Icons.smart_toy_outlined,
             label: 'AI Advisor',
             color: const Color(0xFF14B8A6),
-            badge: 'Segera',
-            onTap: () => QuickFeatureModals.showAIAdvisorModal(context),
+            onTap: () => context.push(AppRouter.advisor),
           ),
         ],
       ),
@@ -279,8 +277,7 @@ class AllFeaturesScreen extends ConsumerWidget {
             icon: Icons.smart_toy_outlined,
             label: 'AI Advisor',
             color: const Color(0xFF14B8A6),
-            badge: 'Segera',
-            onTap: () => QuickFeatureModals.showAIAdvisorModal(context),
+            onTap: () => context.push(AppRouter.advisor),
           ),
         ],
       ),
@@ -389,27 +386,6 @@ class AllFeaturesScreen extends ConsumerWidget {
                         color: item.color,
                       ),
                     ),
-                    if (item.badge != null)
-                      Positioned(
-                        top: -5,
-                        right: -8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            item.badge!,
-                            style: const TextStyle(
-                              fontSize: 8,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black,
-                            ),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -440,13 +416,11 @@ class _FeatureItem {
   final String label;
   final Color color;
   final VoidCallback onTap;
-  final String? badge;
 
   const _FeatureItem({
     required this.icon,
     required this.label,
     required this.color,
     required this.onTap,
-    this.badge,
   });
 }

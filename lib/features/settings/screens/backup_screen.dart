@@ -231,12 +231,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Simpan seluruh transaksi ke file JSON di memori HP.',
-            style: AppTypography.bodyMedium,
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             height: 46,
@@ -262,13 +257,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             contentPadding: EdgeInsets.zero,
             activeThumbColor: AppColors.primaryDark,
             title: const Text(
-              'Auto-Backup Harian Otomatis',
+              'Auto-Backup Harian',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
               parsedAutoDate != null
-                  ? 'Terakhir otomatis: ${DateFormatter.formatShort(parsedAutoDate)}'
-                  : 'Otomatis membuat cadangan maksimal 1x/hari saat aplikasi dibuka',
+                  ? 'Terakhir: ${DateFormatter.formatShort(parsedAutoDate)}'
+                  : 'Maks. 1x/hari otomatis',
               style: const TextStyle(fontSize: 11.5),
             ),
             onChanged: (val) async {
@@ -299,7 +294,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 size: 36, color: AppColors.textSecondaryOf(context)),
             const SizedBox(height: 8),
             Text(
-              'Belum ada file cadangan yang dibuat',
+              'Belum ada file cadangan',
               style: AppTypography.bodyMedium,
             ),
           ],
@@ -457,8 +452,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Jika Anda menyalin teks JSON dari HP lain atau catatan eksternal, Anda bisa menempelkannya langsung di sini.',
-            style: AppTypography.bodyMedium,
+            'Tempel teks JSON cadangan untuk memulihkan data.',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondaryOf(context),
+            ),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(

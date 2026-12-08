@@ -10,6 +10,7 @@ import '../../../data/models/account.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../home/providers/home_providers.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../providers/hpp_providers.dart';
 
 class MenuCatalogScreen extends ConsumerStatefulWidget {
@@ -91,8 +92,12 @@ class _MenuCatalogScreenState extends ConsumerState<MenuCatalogScreen> {
               loading: () => const Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               ),
-              error: (e, _) => Center(
-                child: Text('Gagal memuat katalog: $e'),
+              error: (e, _) => AppErrorView(
+                title: 'Gagal memuat katalog menu',
+                message: '$e',
+                onRetry: () {
+                  ref.read(menuRefreshTriggerProvider.notifier).state++;
+                },
               ),
             ),
           ),

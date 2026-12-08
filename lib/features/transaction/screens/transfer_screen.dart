@@ -12,6 +12,7 @@ import '../providers/transfer_form_provider.dart';
 import '../widgets/custom_numeric_keypad.dart';
 import '../widgets/discard_changes_dialog.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_error_view.dart';
 import '../widgets/inter_profile_accounts_card.dart';
 import '../widgets/transfer_accounts_card.dart';
 
@@ -146,7 +147,14 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         onSwap: intraFormNotifier.swapAccounts,
                       ),
                       loading: () => const LinearProgressIndicator(),
-                      error: (e, _) => Text('Error: $e'),
+                      error: (e, _) => AppErrorView(
+                        compact: true,
+                        title: 'Gagal memuat rekening',
+                        message: '$e',
+                        onRetry: () {
+                          ref.read(homeRefreshTriggerProvider.notifier).state++;
+                        },
+                      ),
                     ),
                     const SizedBox(height: 16),
                     _buildAmountDisplay(context, intraFormState.amount),
@@ -358,14 +366,18 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                   : AppColors.textSecondaryOf(context),
             ),
             const SizedBox(width: 6),
-            Text(
-              title,
-              style: AppTypography.titleMedium.copyWith(
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? Colors.black
-                    : AppColors.textSecondaryOf(context),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.titleMedium.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected
+                      ? Colors.black
+                      : AppColors.textSecondaryOf(context),
+                ),
               ),
             ),
           ],

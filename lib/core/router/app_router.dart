@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/accounts/screens/manage_accounts_screen.dart';
 import '../../features/accounts/screens/manage_categories_screen.dart';
+import '../../features/advisor/screens/financial_advisor_screen.dart';
 import '../../features/budget/screens/budget_screen.dart';
 import '../../features/business_tools/screens/promo_calculator_screen.dart';
 import '../../features/business_tools/screens/tax_calculator_screen.dart';
@@ -137,6 +138,7 @@ class AppRouter {
   static const String securitySettings = '/settings/security';
   static const String vacations = '/vacations';
   static const String vacationDetail = '/vacations/detail';
+  static const String advisor = '/advisor';
 
   static String? redirectUri(Uri uri) {
     final scheme = uri.scheme.toLowerCase();
@@ -328,6 +330,11 @@ class AppRouter {
           final id = int.tryParse(idStr) ?? 0;
           return _buildTransitionPage(VacationDetailScreen(vacationId: id), state);
         },
+      ),
+      GoRoute(
+        path: advisor,
+        pageBuilder: (context, state) =>
+            _buildTransitionPage(const FinancialAdvisorScreen(), state),
       ),
     ],
   );

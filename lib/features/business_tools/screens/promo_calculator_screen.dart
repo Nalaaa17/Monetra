@@ -57,24 +57,12 @@ class _PromoCalculatorScreenState extends ConsumerState<PromoCalculatorScreen>
     return Scaffold(
       backgroundColor: AppColors.surfaceOf(context),
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Kalkulator Diskon & Bundling',
-              style: AppTypography.titleLarge.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimaryOf(context),
-              ),
-            ),
-            Text(
-              'Uji Kelayakan Promo agar Margin Tidak Boncos',
-              style: AppTypography.bodySmall.copyWith(
-                fontSize: 11,
-                color: AppColors.textSecondaryOf(context),
-              ),
-            ),
-          ],
+        title: Text(
+          'Kalkulator Promo',
+          style: AppTypography.titleLarge.copyWith(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimaryOf(context),
+          ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,

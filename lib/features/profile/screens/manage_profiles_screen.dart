@@ -612,7 +612,7 @@ class _ManageProfilesScreenState extends ConsumerState<ManageProfilesScreen> {
       context,
       title: 'Hapus Profil "${profile.name}"?',
       message:
-          'Seluruh data rekening, transaksi, dan riwayat yang tersimpan khusus di profil ini akan dihapus permanen.\n\nAksi ini tidak dapat dibatalkan.',
+          'Semua rekening, transaksi, dan riwayat profil ini akan dihapus permanen.',
       confirmLabel: 'Hapus Profil',
     );
 

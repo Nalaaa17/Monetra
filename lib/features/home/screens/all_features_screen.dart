@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../profile/providers/profile_provider.dart';
+import '../../transaction/widgets/notification_drafts_sheet.dart';
 
 class AllFeaturesScreen extends ConsumerWidget {
   const AllFeaturesScreen({super.key});
@@ -178,6 +179,12 @@ class AllFeaturesScreen extends ConsumerWidget {
             color: const Color(0xFF0EA5E9),
             onTap: () => context.push(AppRouter.securitySettings),
           ),
+          _FeatureItem(
+            icon: Icons.notifications_active_outlined,
+            label: 'Auto Catat',
+            color: const Color(0xFFF59E0B),
+            onTap: () => NotificationDraftsSheet.show(context),
+          ),
         ],
       ),
     ];
@@ -221,6 +228,12 @@ class AllFeaturesScreen extends ConsumerWidget {
             label: 'Riwayat',
             color: const Color(0xFF0EA5E9),
             onTap: () => context.go(AppRouter.history),
+          ),
+          _FeatureItem(
+            icon: Icons.notifications_active_outlined,
+            label: 'Auto Catat',
+            color: const Color(0xFFF59E0B),
+            onTap: () => NotificationDraftsSheet.show(context),
           ),
         ],
       ),
@@ -317,6 +330,12 @@ class AllFeaturesScreen extends ConsumerWidget {
             label: 'Keamanan',
             color: const Color(0xFF0EA5E9),
             onTap: () => context.push(AppRouter.securitySettings),
+          ),
+          _FeatureItem(
+            icon: Icons.notifications_active_outlined,
+            label: 'Auto Catat',
+            color: const Color(0xFFF59E0B),
+            onTap: () => NotificationDraftsSheet.show(context),
           ),
         ],
       ),

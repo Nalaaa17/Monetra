@@ -26,7 +26,20 @@ class _CalcHistoryEntry {
 }
 
 class MoneyCalculatorScreen extends ConsumerStatefulWidget {
-  const MoneyCalculatorScreen({super.key});
+  final int initialTab;
+  final int? initialSubtotal;
+  final int? initialDiscount;
+  final double? initialTaxPercent;
+  final double? initialServicePercent;
+
+  const MoneyCalculatorScreen({
+    super.key,
+    this.initialTab = 0,
+    this.initialSubtotal,
+    this.initialDiscount,
+    this.initialTaxPercent,
+    this.initialServicePercent,
+  });
 
   @override
   ConsumerState<MoneyCalculatorScreen> createState() =>
@@ -36,7 +49,13 @@ class MoneyCalculatorScreen extends ConsumerStatefulWidget {
 class _MoneyCalculatorScreenState extends ConsumerState<MoneyCalculatorScreen> {
   MoneyCalculatorState _state = const MoneyCalculatorState();
   final List<_CalcHistoryEntry> _history = [];
-  int _activeTab = 0; // 0: Kalkulator, 1: Bagi Tagihan (Split Bill)
+  late int _activeTab; // 0: Kalkulator, 1: Bagi Tagihan (Split Bill)
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTab = widget.initialTab;
+  }
 
   void _updateState(MoneyCalculatorState next) {
     setState(() => _state = next);
@@ -245,7 +264,14 @@ class _MoneyCalculatorScreenState extends ConsumerState<MoneyCalculatorScreen> {
           ),
 
           if (_activeTab == 1)
-            const Expanded(child: SplitBillView())
+            Expanded(
+              child: SplitBillView(
+                initialSubtotal: widget.initialSubtotal,
+                initialDiscount: widget.initialDiscount,
+                initialTaxPercent: widget.initialTaxPercent,
+                initialServicePercent: widget.initialServicePercent,
+              ),
+            )
           else ...[
             // 1. Strip Info + Chip Tarik Saldo Akun (Simulasi Aman)
             _buildWalletPresetBar(context, summaryAsync, accountsAsync, isDark),

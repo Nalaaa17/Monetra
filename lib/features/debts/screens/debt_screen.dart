@@ -2021,7 +2021,7 @@ class _DebtAllocateSheetState extends ConsumerState<_DebtAllocateSheet> {
           icon: Icons.account_balance_wallet_outlined,
           title: 'Saldo Siap Pakai Kurang',
           message:
-              'Nominal (${CurrencyFormatter.format(amount)}) melebihi saldo siap pakai di "${chosenAcc.name}" (${CurrencyFormatter.format(chosenAcc.balance)}). Tetap sisihkan?',
+              '${CurrencyFormatter.format(amount)} melebihi saldo "${chosenAcc.name}" (${CurrencyFormatter.format(chosenAcc.balance)}). Tetap sisihkan?',
           confirmLabel: 'Tetap Sisihkan',
           cancelLabel: 'Batal',
           isDestructive: false,
@@ -2621,7 +2621,7 @@ class _DebtPaymentSheetState extends ConsumerState<_DebtPaymentSheet> {
           icon: Icons.account_balance_wallet_outlined,
           title: 'Saldo Bebas Kurang',
           message:
-              'Nominal pembayaran (${CurrencyFormatter.format(amount)}) melebihi saldo bebas di "${chosenAcc.name}" (${CurrencyFormatter.format(chosenAcc.balance)}). Tetap lanjutkan?',
+              '${CurrencyFormatter.format(amount)} melebihi saldo "${chosenAcc.name}" (${CurrencyFormatter.format(chosenAcc.balance)}). Tetap bayar?',
           confirmLabel: 'Tetap Lanjutkan',
           cancelLabel: 'Batal',
           isDestructive: false,

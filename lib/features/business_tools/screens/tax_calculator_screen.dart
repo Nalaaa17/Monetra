@@ -68,24 +68,12 @@ class _TaxCalculatorScreenState extends ConsumerState<TaxCalculatorScreen> {
     return Scaffold(
       backgroundColor: AppColors.surfaceOf(context),
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pajak UMKM (PPh Final 0.5%)',
-              style: AppTypography.titleLarge.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimaryOf(context),
-              ),
-            ),
-            Text(
-              'Skema PP 55/2022',
-              style: AppTypography.bodySmall.copyWith(
-                fontSize: 11,
-                color: AppColors.textSecondaryOf(context),
-              ),
-            ),
-          ],
+        title: Text(
+          'Pajak UMKM 0.5%',
+          style: AppTypography.titleLarge.copyWith(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimaryOf(context),
+          ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -224,7 +212,7 @@ class _TaxCalculatorScreenState extends ConsumerState<TaxCalculatorScreen> {
               ),
               onPressed: () => _copyTaxSummary(context, result),
               icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('Salin Rincian Perhitungan Pajak', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text('Salin Rincian', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),

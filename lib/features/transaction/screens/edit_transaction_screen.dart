@@ -575,7 +575,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         final proceed = await showInsufficientBalanceWarningDialog(
           context,
           message:
-              'Perubahan transaksi ini membuat saldo "${warning.accountName}" menjadi minus (${CurrencyFormatter.format(warning.projectedBalance)}). Tetap simpan sebagai saldo minus sementara?',
+              'Saldo "${warning.accountName}" jadi ${CurrencyFormatter.format(warning.projectedBalance)}. Tetap simpan?',
         );
         if (!proceed) {
           if (mounted) setState(() => _isSaving = false);
@@ -620,7 +620,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
       context,
       title: 'Hapus Transaksi?',
       message:
-          'Yakin ingin menghapus transaksi "${widget.detail.note ?? widget.detail.categoryName ?? 'ini'}" sebesar ${CurrencyFormatter.format(widget.detail.amount)}? Saldo akun akan dikembalikan otomatis.',
+          'Hapus transaksi "${widget.detail.note ?? widget.detail.categoryName ?? 'ini'}" (${CurrencyFormatter.format(widget.detail.amount)})? Saldo otomatis kembali.',
       confirmLabel: 'Hapus Transaksi',
     );
 

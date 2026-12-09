@@ -403,7 +403,7 @@ class _EditTransferScreenState extends ConsumerState<EditTransferScreen> {
         final proceed = await showInsufficientBalanceWarningDialog(
           context,
           message:
-              'Perubahan transfer ini membuat saldo "${warning.accountName}" menjadi minus (${CurrencyFormatter.format(warning.projectedBalance)}). Tetap simpan?',
+              'Saldo "${warning.accountName}" jadi ${CurrencyFormatter.format(warning.projectedBalance)}. Tetap simpan?',
         );
         if (!proceed) {
           if (mounted) setState(() => _isSaving = false);
@@ -445,7 +445,7 @@ class _EditTransferScreenState extends ConsumerState<EditTransferScreen> {
       context,
       title: 'Hapus Transfer?',
       message:
-          'Yakin ingin menghapus transfer ${widget.detail.fromAccountName} → ${widget.detail.toAccountName} sebesar ${CurrencyFormatter.format(widget.detail.amount)}? Saldo akan dikembalikan ke akun asal.',
+          'Hapus transfer ${widget.detail.fromAccountName} → ${widget.detail.toAccountName} (${CurrencyFormatter.format(widget.detail.amount)})? Saldo otomatis kembali.',
       confirmLabel: 'Hapus Transfer',
     );
 

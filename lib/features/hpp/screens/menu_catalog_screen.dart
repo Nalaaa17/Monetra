@@ -499,7 +499,7 @@ class _MenuCatalogScreenState extends ConsumerState<MenuCatalogScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Gunakan Kalkulator HPP untuk menghitung biaya modal resep atau proyek, lalu simpan ke katalog agar bisa mencatat penjualan cepat.',
+              'Hitung modal di Kalkulator HPP lalu simpan untuk catat penjualan cepat.',
               textAlign: TextAlign.center,
               style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondaryOf(context)),
             ),

@@ -35,18 +35,18 @@ class SecuritySettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
-          // 1. Status Hardware Biometrik
+          // 1. Badge Status Hardware Biometrik
           hardwareSupportedAsync.when(
-            data: (isSupported) =>
-                _buildHardwareStatusCard(context, isSupported, isDark),
+            data: (isSupported) => Align(
+              alignment: Alignment.centerLeft,
+              child: _buildHardwareStatusBadge(context, isSupported, isDark),
+            ),
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
 
-          // 2. Section Pengaturan Kunci
-          _buildSectionHeader(context, 'PENGATURAN KUNCI APLIKASI'),
-          const SizedBox(height: 8),
+          // 2. Pengaturan Kunci
           Container(
             decoration: BoxDecoration(
               color: AppColors.cardOf(context),
@@ -80,7 +80,7 @@ class SecuritySettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   subtitle: Text(
-                    'Wajibkan autentikasi saat Monetra dibuka',
+                    'Wajibkan saat aplikasi dibuka',
                     style: AppTypography.bodySmall.copyWith(
                       color: AppColors.textSecondaryOf(context),
                       fontSize: 12,
@@ -141,13 +141,13 @@ class SecuritySettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     title: Text(
-                      'Kunci Saat Keluar (Background)',
+                      'Kunci Saat Keluar',
                       style: AppTypography.titleSmall.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     subtitle: Text(
-                      'Kunci otomatis saat Anda beralih ke aplikasi lain',
+                      'Kunci otomatis saat pindah aplikasi',
                       style: AppTypography.bodySmall.copyWith(
                         color: AppColors.textSecondaryOf(context),
                         fontSize: 12,
@@ -163,11 +163,9 @@ class SecuritySettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
-          // 3. Section Uji Coba Sensor
-          _buildSectionHeader(context, 'PENGUJIAN SENSOR'),
-          const SizedBox(height: 8),
+          // 3. Tombol Uji Coba Sensor
           OutlinedButton.icon(
             onPressed: () async {
               final ok = await BiometricService.authenticate(
@@ -188,7 +186,7 @@ class SecuritySettingsScreen extends ConsumerWidget {
               }
             },
             icon: const Icon(Icons.touch_app_rounded, size: 20),
-            label: const Text('Tes Sensor Biometrik Sekarang'),
+            label: const Text('Tes Sensor'),
             style: OutlinedButton.styleFrom(
               foregroundColor: isDark ? AppColors.primary : AppColors.primaryDark,
               side: BorderSide(
@@ -201,105 +199,47 @@ class SecuritySettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 24),
-
-          // 4. Informasi Keamanan & Enkripsi
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.grey.shade900 : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.shield_outlined,
-                  size: 20,
-                  color: isDark ? AppColors.primary : AppColors.primaryDark,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Autentikasi diproses langsung oleh modul keamanan perangkat keras (Hardware TEE).',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondaryOf(context),
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildHardwareStatusCard(
+  Widget _buildHardwareStatusBadge(
     BuildContext context,
     bool isSupported,
     bool isDark,
   ) {
+    final badgeColor = isSupported
+        ? (isDark ? Colors.greenAccent.shade200 : const Color(0xFF059669))
+        : (isDark ? Colors.amber.shade200 : Colors.amber.shade900);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: isSupported
-            ? const Color(0xFF059669).withValues(alpha: 0.1)
-            : Colors.amber.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isSupported
-              ? const Color(0xFF059669).withValues(alpha: 0.25)
-              : Colors.amber.withValues(alpha: 0.3),
-        ),
+        color: (isSupported ? const Color(0xFF059669) : Colors.amber)
+            .withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             isSupported
                 ? Icons.verified_user_rounded
                 : Icons.lock_outline_rounded,
-            color: isSupported
-                ? const Color(0xFF059669)
-                : Colors.amber.shade700,
-            size: 20,
+            color: badgeColor,
+            size: 15,
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              isSupported
-                  ? 'Sensor biometrik aktif & siap digunakan'
-                  : 'Menggunakan PIN / Pola kunci layar',
-              style: AppTypography.bodySmall.copyWith(
-                fontWeight: FontWeight.w600,
-                color: isSupported
-                    ? (isDark
-                          ? Colors.greenAccent.shade200
-                          : const Color(0xFF059669))
-                    : (isDark ? Colors.amber.shade200 : Colors.amber.shade900),
-                fontSize: 12,
-              ),
+          const SizedBox(width: 6),
+          Text(
+            isSupported ? 'Biometrik Aktif' : 'PIN / Pola Layar',
+            style: AppTypography.labelSmall.copyWith(
+              fontWeight: FontWeight.w700,
+              color: badgeColor,
+              fontSize: 11.5,
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(BuildContext context, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: AppTypography.labelSmall.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textSecondaryOf(context),
-          letterSpacing: 0.8,
-        ),
       ),
     );
   }

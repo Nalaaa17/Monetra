@@ -12,6 +12,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/icon_helper.dart';
 import '../../../data/repositories/account_repository.dart';
 import '../../../data/repositories/transaction_repository.dart';
+import '../../../data/services/notification_draft_service.dart';
 import '../../../shared/widgets/animated_currency.dart';
 import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/app_shimmer.dart';
@@ -22,6 +23,7 @@ import '../../profile/providers/profile_provider.dart';
 import '../../profile/widgets/profile_switcher_sheet.dart';
 import '../../security/providers/security_providers.dart';
 import '../../transaction/screens/edit_transaction_screen.dart';
+import '../../transaction/widgets/notification_drafts_sheet.dart';
 import '../providers/home_providers.dart';
 import '../widgets/hero_sekilas_card.dart';
 import '../widgets/main_menu_grid.dart';
@@ -237,6 +239,63 @@ class HomeScreen extends ConsumerWidget {
             // Preview Goal Mendekati Jatuh Tempo (PRD §6.4)
             const HomeGoalPreviewSection(),
             const SizedBox(height: 12),
+
+            // Draf Transaksi dari Notifikasi Bank/E-Wallet
+            ref.watch(pendingNotificationDraftsProvider).when(
+                  data: (drafts) {
+                    if (drafts.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: InkWell(
+                        onTap: () => NotificationDraftsSheet.show(context),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.notifications_active_rounded,
+                                size: 18,
+                                color: AppColors.primaryDark,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '${drafts.length} transaksi bank/e-wallet terdeteksi',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.labelMedium.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const Text(
+                                'Tinjau',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
+                ),
 
             // 8. Horizontal Accounts List
             Row(

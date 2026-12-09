@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/bank_logo_helper.dart';
 import '../../../../core/utils/color_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -43,11 +45,23 @@ class TransferAccountsCard extends StatelessWidget {
             Expanded(
               child: Text(
                 accounts.isEmpty
-                    ? 'Belum ada dompet atau rekening terdaftar. Tambahkan minimal 2 akun untuk melakukan transfer.'
-                    : 'Minimal diperlukan 2 dompet / rekening untuk melakukan transfer saldo.',
+                    ? 'Belum ada rekening terdaftar.'
+                    : 'Minimal 2 rekening untuk transfer.',
                 style: AppTypography.bodyMedium.copyWith(
                   color: AppColors.textSecondaryOf(context),
                 ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => context.push(AppRouter.manageAccounts),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primaryDark,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              child: const Text(
+                'Tambah Akun',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
               ),
             ),
           ],

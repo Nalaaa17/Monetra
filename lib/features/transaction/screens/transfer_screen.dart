@@ -411,7 +411,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Jembatan transfer menghubungkan pembukuan Pribadi & Bisnis (Prive / Modal). Buat profil bisnis untuk mulai menggunakan.',
+            'Hubungkan pembukuan Pribadi & Bisnis (Prive / Modal).',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,

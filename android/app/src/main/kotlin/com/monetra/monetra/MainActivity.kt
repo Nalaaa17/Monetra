@@ -1,13 +1,16 @@
 package com.monetra.monetra
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 
@@ -15,6 +18,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.monetra.monetra/share"
         private const val EVENT_CHANNEL = "com.monetra.monetra/share/events"
+        private const val NOTIF_LISTENER_CHANNEL = "com.monetra.monetra/notif_listener"
     }
 
     private var pendingShare: Map<String, String?>? = null
@@ -53,6 +57,75 @@ class MainActivity : FlutterFragmentActivity() {
                     eventSink = null
                 }
             })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_LISTENER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isPermissionGranted" -> {
+                        val enabled = Settings.Secure.getString(
+                            contentResolver,
+                            "enabled_notification_listeners"
+                        ) ?: ""
+                        result.success(enabled.contains(packageName))
+                    }
+                    "openSettings" -> {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                    "getPendingDrafts" -> {
+                        val prefs = getSharedPreferences(
+                            MonetraNotificationListenerService.PREFS_NAME,
+                            Context.MODE_PRIVATE
+                        )
+                        val raw = prefs.getString(
+                            MonetraNotificationListenerService.KEY_DRAFTS,
+                            "[]"
+                        ) ?: "[]"
+                        result.success(raw)
+                    }
+                    "removeDraft" -> {
+                        val id = call.argument<String>("id")
+                        if (id != null) {
+                            val prefs = getSharedPreferences(
+                                MonetraNotificationListenerService.PREFS_NAME,
+                                Context.MODE_PRIVATE
+                            )
+                            val raw = prefs.getString(
+                                MonetraNotificationListenerService.KEY_DRAFTS,
+                                "[]"
+                            ) ?: "[]"
+                            val arr = JSONArray(raw)
+                            val next = JSONArray()
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(i) ?: continue
+                                if (obj.optString("id") != id) {
+                                    next.put(obj)
+                                }
+                            }
+                            prefs.edit().putString(
+                                MonetraNotificationListenerService.KEY_DRAFTS,
+                                next.toString()
+                            ).apply()
+                        }
+                        result.success(true)
+                    }
+                    "clearAllDrafts" -> {
+                        val prefs = getSharedPreferences(
+                            MonetraNotificationListenerService.PREFS_NAME,
+                            Context.MODE_PRIVATE
+                        )
+                        prefs.edit().putString(
+                            MonetraNotificationListenerService.KEY_DRAFTS,
+                            "[]"
+                        ).apply()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onNewIntent(intent: Intent) {

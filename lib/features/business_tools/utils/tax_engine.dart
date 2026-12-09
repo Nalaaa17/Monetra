@@ -66,8 +66,7 @@ class TaxEngine {
         remainingQuota = 0;
         isFullyExempt = false;
         statusTitle = 'Dikenakan PPh Final 0.5%';
-        statusDesc =
-            'Omzet kumulatif tahun berjalan sudah melewati batas bebas pajak Rp 500 Juta.';
+        statusDesc = 'Omzet kumulatif sudah melewati Rp 500 Juta.';
       } else if (currentCumulative <= threshold) {
         // Masih di bawah batas Rp 500 juta
         taxExempt = safeMonthly;
@@ -75,8 +74,7 @@ class TaxEngine {
         remainingQuota = threshold - currentCumulative;
         isFullyExempt = true;
         statusTitle = 'Bebas Pajak (PPh 0%)';
-        statusDesc =
-            'Omzet belum melewati Rp 500 Juta. Sisa kuota bebas pajak tahun ini: Rp ${_formatCompact(remainingQuota)}.';
+        statusDesc = 'Sisa kuota bebas pajak: Rp ${_formatCompact(remainingQuota)}.';
       } else {
         // Bulan ini tembus melewati batas Rp 500 juta
         taxExempt = threshold - safePrior;
@@ -84,8 +82,7 @@ class TaxEngine {
         remainingQuota = 0;
         isFullyExempt = false;
         statusTitle = 'Sebagian Kena Pajak';
-        statusDesc =
-            'Omzet bulan ini melewati Rp 500 Juta. Hanya bagian lebihnya (Rp ${_formatCompact(taxable)}) yang dikenakan 0.5%.';
+        statusDesc = 'Kelebihan omzet Rp ${_formatCompact(taxable)} kena tarif 0.5%.';
       }
     } else {
       // Wajib Pajak Badan (CV/PT): 0.5% dari seluruh omzet
@@ -95,8 +92,7 @@ class TaxEngine {
       remainingQuota = 0;
       isFullyExempt = false;
       statusTitle = 'Dikenakan PPh Final 0.5%';
-      statusDesc =
-          'Wajib Pajak Badan (CV/PT) dikenakan tarif 0.5% dari seluruh peredaran bruto.';
+      statusDesc = 'Tarif 0.5% berlaku dari seluruh omzet.';
     }
 
     final taxDue = (taxable * 0.005).round();

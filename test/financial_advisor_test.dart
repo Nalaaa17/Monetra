@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +14,17 @@ import 'package:monetra/data/repositories/goal_repository.dart';
 import 'package:monetra/data/repositories/recurring_transaction_repository.dart';
 import 'package:monetra/data/repositories/report_repository.dart';
 import 'package:monetra/data/services/financial_advisor_service.dart';
+import 'package:monetra/data/services/gemini_advisor_service.dart';
 import 'package:monetra/features/advisor/providers/advisor_provider.dart';
 import 'package:monetra/features/advisor/screens/financial_advisor_screen.dart';
 
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  tearDown(() {
+    GeminiAdvisorService.httpPostOverride = null;
   });
 
   FinancialAdvisorReport buildSampleReport() {
@@ -213,8 +219,26 @@ void main() {
       expect(tunda.newSafeToSpend, 0);
     });
 
-    testWidgets('FinancialAdvisorScreen renders 4 blocks and updates purchase verdict live', (tester) async {
+    testWidgets('FinancialAdvisorScreen renders Gemini AI Advisor and answers finance questions', (tester) async {
       final report = buildSampleReport();
+
+      GeminiAdvisorService.httpPostOverride = (uri, headers, body) async {
+        expect(uri.queryParameters['key'], GeminiAdvisorService.apiKey);
+        return (
+          statusCode: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': '• Kurangi jajan kopi 20%\n• Sisihkan Rp 100 rb/minggu'},
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      };
 
       await tester.pumpWidget(
         ProviderScope(
@@ -229,22 +253,72 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Smart Advisor'), findsOneWidget);
-      expect(find.text('Batas Aman Hari Ini'), findsOneWidget);
-      expect(find.text('Peringatan Dini'), findsOneWidget);
-      expect(find.text('Aman Beli Gak?'), findsOneWidget);
+      expect(find.text('AI Advisor'), findsOneWidget);
+      expect(find.text('Saldo Bebas'), findsOneWidget);
+      expect(find.text('Aman/Hr'), findsOneWidget);
+      expect(find.text('Skor'), findsOneWidget);
+      expect(find.text('Tanya AI Keuangan'), findsOneWidget);
+      expect(find.text('Batas Aman Hari Ini'), findsNothing);
+      expect(find.text('Aman Beli Gak?'), findsNothing);
 
-      await tester.enterText(find.byType(TextField), '2500000');
-      await tester.pump();
-      expect(find.text('Tunda Dulu'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Top 3 Pengeluaran Bulan Ini'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.tap(find.text('Cara Hemat'));
       await tester.pumpAndSettle();
-      expect(find.text('Top 3 Pengeluaran Bulan Ini'), findsOneWidget);
+      expect(find.textContaining('Kurangi jajan kopi 20%'), findsOneWidget);
+      expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Tanya AI Keuangan'), findsOneWidget);
+    });
+
+    test('GeminiAdvisorService enforces finance-only guardrails and token caps', () async {
+      final report = buildSampleReport();
+      late Uri capturedUri;
+      late Map<String, dynamic> capturedPayload;
+
+      GeminiAdvisorService.httpPostOverride = (uri, headers, body) async {
+        capturedUri = uri;
+        capturedPayload = jsonDecode(body) as Map<String, dynamic>;
+        return (
+          statusCode: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'Fokus lunasi cicilan dulu.'},
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      };
+
+      final longQuestion = 'Apa prioritas keuangan bulan ini? ' * 15;
+      final answer = await GeminiAdvisorService.askAdvisor(
+        report: report,
+        question: longQuestion,
+      );
+
+      expect(answer, 'Fokus lunasi cicilan dulu.');
+      expect(capturedUri.queryParameters['key'], GeminiAdvisorService.apiKey);
+
+      final genConfig =
+          capturedPayload['generationConfig'] as Map<String, dynamic>;
+      expect(genConfig['maxOutputTokens'], lessThanOrEqualTo(260));
+
+      final systemText =
+          ((capturedPayload['systemInstruction'] as Map)['parts'] as List)
+              .first['text'] as String;
+      expect(systemText, contains('Hanya jawab pertanyaan tentang keuangan'));
+
+      final userText =
+          ((capturedPayload['contents'] as List).first['parts'] as List)
+              .first['text'] as String;
+      expect(userText, contains('Skor Kas:'));
+      expect(userText.split('Pertanyaan: ').last.length, lessThanOrEqualTo(220));
     });
   });
 }

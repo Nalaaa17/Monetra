@@ -115,7 +115,7 @@ class _BrandPickerSheetState extends State<_BrandPickerSheet> {
                             ),
                           ),
                           Text(
-                            'Tersedia ${BankBrands.all.length} nama bank nasional, digital, BPD & e-wallet',
+                            '${BankBrands.all.length} bank & e-wallet',
                             style: AppTypography.labelSmall.copyWith(
                               color: AppColors.textSecondaryOf(context),
                             ),
@@ -140,8 +140,7 @@ class _BrandPickerSheetState extends State<_BrandPickerSheet> {
                   controller: _searchController,
                   onChanged: (v) => setState(() => _query = v.trim()),
                   decoration: InputDecoration(
-                    hintText:
-                        'Cari nama bank atau e-wallet (misal: BCA, BNI, Jago, OVO, Jateng...)',
+                    hintText: 'Cari bank / e-wallet (BCA, Jago, OVO...)',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _query.isNotEmpty
                         ? IconButton(
@@ -268,7 +267,7 @@ class _BrandPickerSheetState extends State<_BrandPickerSheet> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Anda tetap bisa mengetik nama bebas di form — aplikasi akan otomatis membuatkan logo inisial.',
+                                'Ketik nama bebas di form untuk logo inisial otomatis.',
                                 textAlign: TextAlign.center,
                                 style: AppTypography.labelSmall.copyWith(
                                   color: AppColors.textSecondaryOf(context),

@@ -286,6 +286,21 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
     state = state.copyWith(splitItems: updated, errorMessage: null);
   }
 
+  void applySplitItems(
+    List<SplitCategoryItem> items, {
+    required int totalAmount,
+    String? note,
+  }) {
+    state = state.copyWith(
+      type: 'expense',
+      rawAmount: totalAmount.toString(),
+      isSplit: true,
+      splitItems: items,
+      note: note ?? state.note,
+      errorMessage: null,
+    );
+  }
+
   Future<bool> checkBalanceWarning() async {
     if (state.type == 'income' ||
         state.selectedAccountId == null ||

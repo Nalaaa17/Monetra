@@ -517,7 +517,7 @@ class _InvestasiScreenState extends ConsumerState<InvestasiScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Catat instrumen Reksadana, Saham, Emas, atau Deposito untuk memantau portofolio Anda.',
+            'Catat Reksadana, Saham, Emas, atau Deposito di sini.',
             textAlign: TextAlign.center,
             style: AppTypography.bodySmall.copyWith(
               color: AppColors.textSecondaryOf(context),

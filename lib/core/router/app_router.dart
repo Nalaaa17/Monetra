@@ -250,8 +250,19 @@ class AppRouter {
       ),
       GoRoute(
         path: calculator,
-        pageBuilder: (context, state) =>
-            _buildTransitionPage(const MoneyCalculatorScreen(), state),
+        pageBuilder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          return _buildTransitionPage(
+            MoneyCalculatorScreen(
+              initialTab: (extra?['tab'] as int?) ?? 0,
+              initialSubtotal: extra?['subtotal'] as int?,
+              initialDiscount: extra?['discount'] as int?,
+              initialTaxPercent: extra?['taxPercent'] as double?,
+              initialServicePercent: extra?['servicePercent'] as double?,
+            ),
+            state,
+          );
+        },
       ),
       GoRoute(
         path: recurring,

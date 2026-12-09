@@ -19,6 +19,7 @@ import '../widgets/category_grid_selector.dart';
 import '../widgets/custom_numeric_keypad.dart';
 import '../widgets/discard_changes_dialog.dart';
 import '../widgets/receipt_attachment_card.dart';
+import '../widgets/smart_input_sheet.dart';
 import '../widgets/split_transaction_editor.dart';
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
@@ -211,6 +212,31 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           style: AppTypography.headlineMedium.copyWith(fontSize: 18),
         ),
         actions: [
+          IconButton(
+            tooltip: 'AI Input',
+            icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+            onPressed: () async {
+              final savedDirectly = await SmartInputSheet.show(
+                context,
+                onFillSingle: (item) {
+                  formNotifier.setType(item.type);
+                  formNotifier.setAmount(item.amount);
+                  if (item.accountId != null) {
+                    formNotifier.setAccount(item.accountId!);
+                  }
+                  if (item.categoryId != null) {
+                    formNotifier.setCategory(item.categoryId!);
+                  }
+                  _noteController.text = item.note;
+                  formNotifier.setNote(item.note);
+                },
+              );
+              if (savedDirectly == true && context.mounted) {
+                setState(() => _allowPop = true);
+                context.pop();
+              }
+            },
+          ),
           TextButton.icon(
             onPressed: () async {
               final picked = await showDatePicker(

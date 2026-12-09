@@ -9,7 +9,18 @@ import '../../../core/utils/app_snack_bar.dart';
 import '../../../core/utils/currency_formatter.dart';
 
 class SplitBillView extends StatefulWidget {
-  const SplitBillView({super.key});
+  final int? initialSubtotal;
+  final int? initialDiscount;
+  final double? initialTaxPercent;
+  final double? initialServicePercent;
+
+  const SplitBillView({
+    super.key,
+    this.initialSubtotal,
+    this.initialDiscount,
+    this.initialTaxPercent,
+    this.initialServicePercent,
+  });
 
   @override
   State<SplitBillView> createState() => _SplitBillViewState();
@@ -25,6 +36,25 @@ class _SplitBillViewState extends State<SplitBillView> {
   double _taxPercent = 11.0; // Default PPN 11% di Indonesia
   double _servicePercent = 0.0;
   bool _roundUpToHundred = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSubtotal != null && widget.initialSubtotal! > 0) {
+      _subtotalController.text = widget.initialSubtotal.toString();
+    }
+    if (widget.initialDiscount != null && widget.initialDiscount! > 0) {
+      _discountController.text = widget.initialDiscount.toString();
+    }
+    if (widget.initialTaxPercent != null) {
+      _taxPercent = widget.initialTaxPercent!;
+      _customTaxController.text = _taxPercent.toStringAsFixed(1);
+    }
+    if (widget.initialServicePercent != null) {
+      _servicePercent = widget.initialServicePercent!;
+      _customServiceController.text = _servicePercent.toStringAsFixed(1);
+    }
+  }
 
   @override
   void dispose() {

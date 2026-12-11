@@ -70,6 +70,55 @@ class _FinancialAdvisorScreenState
     }
   }
 
+  Future<void> _showApiKeyDialog(BuildContext context) async {
+    await GeminiAdvisorService.loadSavedApiKey();
+    if (!context.mounted) return;
+    final ctrl = TextEditingController(text: GeminiAdvisorService.apiKey);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gemini API Key (Opsional)'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            hintText: 'AIza... (kosongkan untuk mode offline)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await GeminiAdvisorService.saveCustomApiKey('');
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) {
+                AppSnackBar.showInfo(context, 'Mode AI Offline aktif');
+              }
+            },
+            child: const Text('Pakai Offline'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () async {
+              await GeminiAdvisorService.saveCustomApiKey(ctrl.text);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) {
+                AppSnackBar.showSuccess(context, 'API Key disimpan');
+              }
+            },
+            child: const Text(
+              'Simpan',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 300), ctrl.dispose);
+  }
+
   Color _scoreColor(AdvisorHealthStatus status) {
     switch (status) {
       case AdvisorHealthStatus.sehat:
@@ -98,6 +147,11 @@ class _FinancialAdvisorScreenState
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
+          IconButton(
+            tooltip: 'API Key Opsional',
+            icon: const Icon(Icons.vpn_key_outlined, size: 20),
+            onPressed: () => _showApiKeyDialog(context),
+          ),
           IconButton(
             tooltip: 'Muat Ulang',
             icon: const Icon(Icons.refresh_rounded),

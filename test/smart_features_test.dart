@@ -1,16 +1,41 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:monetra/core/theme/app_theme.dart';
 import 'package:monetra/data/models/account.dart';
 import 'package:monetra/data/models/category.dart';
+import 'package:monetra/data/repositories/account_repository.dart';
+import 'package:monetra/data/repositories/category_repository.dart';
 import 'package:monetra/data/services/gemini_advisor_service.dart';
 import 'package:monetra/data/services/gemini_receipt_service.dart';
 import 'package:monetra/data/services/gemini_transaction_parser_service.dart';
 import 'package:monetra/data/services/notification_draft_service.dart';
+import 'package:monetra/features/home/widgets/floating_bottom_bar.dart';
 import 'package:monetra/features/tools/widgets/split_bill_view.dart';
+import 'package:monetra/features/transaction/widgets/notification_drafts_sheet.dart';
+import 'package:monetra/shared/providers/repository_providers.dart';
+
+class _FakeAccRepo extends AccountRepository {
+  final List<Account> list;
+  _FakeAccRepo(this.list);
+  @override
+  Future<List<Account>> getAllAccounts({bool includeArchived = false}) async =>
+      list;
+}
+
+class _FakeCatRepo extends CategoryRepository {
+  final List<Category> list;
+  _FakeCatRepo(this.list);
+  @override
+  Future<List<Category>> getAllCategories({
+    String? type,
+    bool onlyActive = true,
+  }) async =>
+      list;
+}
 
 void main() {
   setUpAll(() {
@@ -19,6 +44,8 @@ void main() {
 
   tearDown(() {
     GeminiAdvisorService.httpPostOverride = null;
+    NotificationDraftService.draftsOverride = null;
+    NotificationDraftService.permissionOverride = null;
   });
 
   final accounts = [
@@ -116,6 +143,20 @@ void main() {
       expect(items[1].amount, 25000);
       expect(items[1].accountId, 2);
       expect(items[1].categoryId, 11);
+
+      // Verify offline local parser works without API key
+      final localItems = GeminiTransactionParserService.parseLocally(
+        input: 'beli bensin 50rb pakai BCA, kopi 25rb pakai GoPay',
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(localItems.length, 2);
+      expect(localItems[0].amount, 50000);
+      expect(localItems[0].accountId, 1);
+      expect(localItems[0].categoryId, 10);
+      expect(localItems[1].amount, 25000);
+      expect(localItems[1].accountId, 2);
+      expect(localItems[1].categoryId, 11);
     });
 
     test('NotificationDraftParser parses Indonesian bank & e-wallet notifications',
@@ -219,6 +260,74 @@ void main() {
 
       expect(find.text('100000'), findsOneWidget);
       expect(find.textContaining('116.000'), findsWidgets);
+    });
+
+    testWidgets('FloatingBottomBar + modal includes AI Input shortcut',
+        (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(
+              bottomNavigationBar: FloatingBottomBar(selectedIndex: 0),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pengeluaran'), findsOneWidget);
+      expect(find.text('Pemasukan'), findsOneWidget);
+      expect(find.text('Transfer'), findsOneWidget);
+      expect(find.text('AI Input'), findsOneWidget);
+    });
+
+    testWidgets(
+        'NotificationDraftsSheet shows category/account pickers and Simpan Semua',
+        (tester) async {
+      NotificationDraftService.permissionOverride = () async => true;
+      NotificationDraftService.draftsOverride = () async => [
+            NotificationDraft(
+              id: 'd1',
+              bankName: 'BCA',
+              type: 'expense',
+              amount: 35000,
+              note: 'BCA: Kopi',
+              timestamp: DateTime(2026, 12, 11),
+            ),
+            NotificationDraft(
+              id: 'd2',
+              bankName: 'GoPay',
+              type: 'expense',
+              amount: 20000,
+              note: 'GoPay: Parkir',
+              timestamp: DateTime(2026, 12, 11),
+            ),
+          ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountRepositoryProvider.overrideWithValue(_FakeAccRepo(accounts)),
+            categoryRepositoryProvider
+                .overrideWithValue(_FakeCatRepo(categories)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(body: NotificationDraftsSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Akses notifikasi aktif'), findsOneWidget);
+      expect(find.text('Simpan Semua (2)'), findsOneWidget);
+      expect(find.text('Bersihkan'), findsOneWidget);
+      expect(find.text('BCA'), findsWidgets);
+      expect(find.text('GoPay'), findsWidgets);
     });
   });
 }

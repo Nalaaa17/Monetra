@@ -52,8 +52,9 @@ class ParsedReceiptBreakdown {
 
 class GeminiReceiptService {
   static const List<String> _models = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3-flash-preview',
   ];
 
   static Future<ParsedReceiptBreakdown> parseReceiptItems({
@@ -63,6 +64,12 @@ class GeminiReceiptService {
     final trimmed = rawText.trim();
     if (trimmed.isEmpty) {
       return const ParsedReceiptBreakdown(items: []);
+    }
+
+    await GeminiAdvisorService.loadSavedApiKey();
+    if (GeminiAdvisorService.apiKey.isEmpty &&
+        GeminiAdvisorService.httpPostOverride == null) {
+      return parseFallback(rawText: trimmed, categories: categories);
     }
 
     final expenseCats = categories
@@ -99,12 +106,15 @@ class GeminiReceiptService {
 
     for (final model in _models) {
       final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${GeminiAdvisorService.apiKey}',
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       );
       try {
         final res = await GeminiAdvisorService.postJson(
           uri,
-          const {'Content-Type': 'application/json'},
+          {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': GeminiAdvisorService.apiKey,
+          },
           payload,
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -117,7 +127,7 @@ class GeminiReceiptService {
             if (parsed.items.isNotEmpty) return parsed;
           }
         }
-        if (res.statusCode == 404) continue;
+        if (res.statusCode == 404 || res.statusCode == 503) continue;
         break;
       } catch (_) {
         break;

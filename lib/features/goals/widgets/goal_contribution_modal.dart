@@ -11,6 +11,7 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../data/repositories/goal_repository.dart';
 import '../../../../shared/providers/repository_providers.dart';
 import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/app_error_view.dart';
 import '../../home/providers/home_providers.dart';
 
 void showAddContributionModal(
@@ -358,7 +359,12 @@ class _AddContributionSheetState extends ConsumerState<_AddContributionSheet> {
                         Text('Memuat akun...', style: TextStyle(fontSize: 12)),
                   ),
                 ),
-                error: (e, _) => Text('Gagal memuat akun: $e'),
+                error: (e, _) => AppErrorView(
+                  compact: true,
+                  title: 'Gagal memuat akun',
+                  message: '$e',
+                  onRetry: () => ref.invalidate(accountsWithBalanceProvider),
+                ),
               ),
               const SizedBox(height: 14),
 

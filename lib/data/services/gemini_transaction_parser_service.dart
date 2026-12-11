@@ -28,8 +28,9 @@ class ParsedSmartTransaction {
 
 class GeminiTransactionParserService {
   static const List<String> _models = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3-flash-preview',
   ];
 
   static Future<List<ParsedSmartTransaction>> parse({
@@ -43,6 +44,16 @@ class GeminiTransactionParserService {
     }
     final boundedInput =
         trimmed.length > 220 ? trimmed.substring(0, 220) : trimmed;
+
+    await GeminiAdvisorService.loadSavedApiKey();
+    if (GeminiAdvisorService.apiKey.isEmpty &&
+        GeminiAdvisorService.httpPostOverride == null) {
+      return parseLocally(
+        input: boundedInput,
+        accounts: accounts,
+        categories: categories,
+      );
+    }
 
     final accNames = accounts.map((a) => a.name).join(', ');
     final expenseCats = categories
@@ -84,12 +95,15 @@ class GeminiTransactionParserService {
     GeminiAdvisorException? lastError;
     for (final model in _models) {
       final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${GeminiAdvisorService.apiKey}',
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       );
       try {
         final res = await GeminiAdvisorService.postJson(
           uri,
-          const {'Content-Type': 'application/json'},
+          {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': GeminiAdvisorService.apiKey,
+          },
           payload,
         );
 
@@ -108,7 +122,7 @@ class GeminiTransactionParserService {
         }
 
         lastError = GeminiAdvisorException('HTTP ${res.statusCode}');
-        if (res.statusCode == 404) continue;
+        if (res.statusCode == 404 || res.statusCode == 503) continue;
         throw lastError;
       } on SocketException {
         throw const GeminiAdvisorException(
@@ -125,6 +139,157 @@ class GeminiTransactionParserService {
 
     throw lastError ??
         const GeminiAdvisorException('Gagal menghubungi Gemini.');
+  }
+
+  /// Parser lokal 100% offline untuk kalimat transaksi Indonesia (multi-item).
+  static List<ParsedSmartTransaction> parseLocally({
+    required String input,
+    required List<Account> accounts,
+    required List<Category> categories,
+  }) {
+    final segments = input
+        .split(RegExp(r'[,;\n]+|\s+(?:dan|lalu|terus)\s+', caseSensitive: false))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    final amountRegex = RegExp(
+      r'(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k)?',
+      caseSensitive: false,
+    );
+    const incomeWords = [
+      'gaji',
+      'gajian',
+      'masuk',
+      'terima',
+      'dapat',
+      'bonus',
+      'omzet',
+      'jual',
+      'penjualan',
+      'freelance',
+      'dividen',
+      'refund',
+      'cashback',
+    ];
+
+    final results = <ParsedSmartTransaction>[];
+    for (final seg in segments) {
+      final matches = amountRegex.allMatches(seg).toList();
+      if (matches.isEmpty) continue;
+
+      int parsedAmount = 0;
+      RegExpMatch? chosenMatch;
+      for (final m in matches) {
+        final rawNum = m.group(1)!.replaceAll(',', '.');
+        final unit = (m.group(2) ?? '').toLowerCase();
+        int amt = 0;
+        if (unit == 'jt' || unit == 'juta') {
+          final val = double.tryParse(rawNum) ?? 0;
+          amt = (val * 1000000).round();
+        } else if (unit == 'rb' || unit == 'ribu' || unit == 'k') {
+          final val = double.tryParse(rawNum) ?? 0;
+          amt = (val * 1000).round();
+        } else {
+          final digits = m.group(1)!.replaceAll(RegExp(r'[^0-9]'), '');
+          amt = int.tryParse(digits) ?? 0;
+        }
+        if (amt >= 100) {
+          parsedAmount = amt;
+          chosenMatch = m;
+          break;
+        }
+      }
+      if (parsedAmount <= 0 || chosenMatch == null) continue;
+
+      final lower = seg.toLowerCase();
+      final type = incomeWords.any(lower.contains) ? 'income' : 'expense';
+
+      Account? matchedAccount;
+      for (final acc in accounts) {
+        final accLower = acc.name.toLowerCase();
+        if (accLower.isNotEmpty && lower.contains(accLower)) {
+          matchedAccount = acc;
+          break;
+        }
+      }
+      matchedAccount ??= _matchAccount('', accounts);
+
+      Category? matchedCategory;
+      final sameTypeCats = categories.where((c) => c.type == type).toList();
+      for (final cat in sameTypeCats) {
+        final catWords = cat.name.toLowerCase().split(RegExp(r'[\s&/]+'));
+        if (catWords.any((w) => w.length >= 3 && lower.contains(w))) {
+          matchedCategory = cat;
+          break;
+        }
+      }
+      matchedCategory ??= _guessCategoryByKeyword(lower, sameTypeCats) ??
+          _matchCategory('', type, categories);
+
+      var note = seg.replaceRange(chosenMatch.start, chosenMatch.end, '').trim();
+      note = note
+          .replaceAll(
+            RegExp(r'\b(beli|bayar|pakai|via|dari|ke|untuk|rp|idr)\b',
+                caseSensitive: false),
+            ' ',
+          )
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      if (matchedAccount != null) {
+        note = note
+            .replaceAll(
+              RegExp(RegExp.escape(matchedAccount.name), caseSensitive: false),
+              '',
+            )
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+      }
+      if (note.isEmpty) {
+        note = matchedCategory?.name ?? 'Transaksi';
+      } else {
+        note = note[0].toUpperCase() + note.substring(1);
+      }
+
+      results.add(
+        ParsedSmartTransaction(
+          type: type,
+          amount: parsedAmount,
+          accountId: matchedAccount?.id,
+          accountName: matchedAccount?.name ?? 'Utama',
+          categoryId: matchedCategory?.id,
+          categoryName: matchedCategory?.name ?? 'Lainnya',
+          note: note,
+        ),
+      );
+    }
+    return results;
+  }
+
+  static Category? _guessCategoryByKeyword(
+    String lower,
+    List<Category> sameTypeCats,
+  ) {
+    const keywordToCat = <String, List<String>>{
+      'makan': ['makan', 'kopi', 'minum', 'bakso', 'nasi', 'snack', 'cafe', 'resto'],
+      'transport': ['bensin', 'bbm', 'parkir', 'tol', 'ojol', 'gojek', 'grab', 'kereta'],
+      'belanja': ['belanja', 'sabun', 'baju', 'indomaret', 'alfamart', 'shopee', 'tokped'],
+      'tagihan': ['listrik', 'air', 'wifi', 'internet', 'pulsa', 'paket', 'pln', 'pdam'],
+      'hiburan': ['nonton', 'bioskop', 'game', 'netflix', 'spotify'],
+      'gaji': ['gaji', 'gajian', 'upah'],
+      'bonus': ['bonus', 'thr', 'insentif'],
+    };
+
+    for (final entry in keywordToCat.entries) {
+      if (entry.value.any(lower.contains)) {
+        for (final cat in sameTypeCats) {
+          if (cat.name.toLowerCase().contains(entry.key)) {
+            return cat;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   static List<ParsedSmartTransaction> decodeResponseJson({

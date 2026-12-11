@@ -28,11 +28,36 @@ import '../providers/home_providers.dart';
 import '../widgets/hero_sekilas_card.dart';
 import '../widgets/main_menu_grid.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(pendingNotificationDraftsProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final balanceSummaryAsync = ref.watch(balanceSummaryProvider);
     final accountsAsync = ref.watch(accountsWithBalanceProvider);
     final recentTransactionsAsync = ref.watch(recentTransactionsProvider);

@@ -223,7 +223,7 @@ void main() {
       final report = buildSampleReport();
 
       GeminiAdvisorService.httpPostOverride = (uri, headers, body) async {
-        expect(uri.queryParameters['key'], GeminiAdvisorService.apiKey);
+        expect(headers['x-goog-api-key'], GeminiAdvisorService.apiKey);
         return (
           statusCode: 200,
           body: jsonEncode({
@@ -275,10 +275,12 @@ void main() {
     test('GeminiAdvisorService enforces finance-only guardrails and token caps', () async {
       final report = buildSampleReport();
       late Uri capturedUri;
+      late Map<String, String> capturedHeaders;
       late Map<String, dynamic> capturedPayload;
 
       GeminiAdvisorService.httpPostOverride = (uri, headers, body) async {
         capturedUri = uri;
+        capturedHeaders = headers;
         capturedPayload = jsonDecode(body) as Map<String, dynamic>;
         return (
           statusCode: 200,
@@ -303,7 +305,8 @@ void main() {
       );
 
       expect(answer, 'Fokus lunasi cicilan dulu.');
-      expect(capturedUri.queryParameters['key'], GeminiAdvisorService.apiKey);
+      expect(capturedHeaders['x-goog-api-key'], GeminiAdvisorService.apiKey);
+      expect(capturedUri.toString(), contains('gemini-3.5-flash'));
 
       final genConfig =
           capturedPayload['generationConfig'] as Map<String, dynamic>;
@@ -319,6 +322,32 @@ void main() {
               .first['text'] as String;
       expect(userText, contains('Skor Kas:'));
       expect(userText.split('Pertanyaan: ').last.length, lessThanOrEqualTo(220));
+    });
+
+    test('GeminiAdvisorService.answerLocally works offline and blocks off-topic',
+        () async {
+      final report = buildSampleReport();
+
+      final offTopic = GeminiAdvisorService.answerLocally(
+        report: report,
+        question: 'Siapa pemenang piala dunia kemarin?',
+      );
+      expect(
+        offTopic,
+        'Maaf, saya hanya membantu konsultasi keuangan di Monetra.',
+      );
+
+      final purchase = GeminiAdvisorService.answerLocally(
+        report: report,
+        question: 'Aman beli sepatu 500rb gak?',
+      );
+      expect(purchase, contains('Batas harian berubah jadi'));
+
+      final hemat = await GeminiAdvisorService.askAdvisor(
+        report: report,
+        question: 'Cara hemat bulan ini',
+      );
+      expect(hemat, contains('Pos terbesar bulan ini'));
     });
   });
 }

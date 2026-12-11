@@ -256,7 +256,7 @@ class _HppCalculatorScreenState extends ConsumerState<HppCalculatorScreen>
                     Icon(Icons.kitchen_rounded, size: 36, color: AppColors.textSecondaryOf(context).withValues(alpha: 0.5)),
                     const SizedBox(height: 8),
                     Text(
-                      'Belum ada bahan baku.\nTekan tombol "+ Tambah Bahan" untuk input resep.',
+                      'Belum ada bahan baku.',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondaryOf(context)),
                     ),
